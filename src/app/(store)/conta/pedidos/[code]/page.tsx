@@ -11,9 +11,11 @@ import { CustomerRemoveItem } from "@/components/account/customer-remove-item";
 import { OrderDetail } from "@/components/account/order-detail";
 import { PaymentCycleInfo } from "@/components/account/payment-cycle-info";
 import { PayNow } from "@/components/account/pay-now";
+import { QueueOfferBanner } from "@/components/account/queue-offer-banner";
 import { ReorderBanner } from "@/components/account/reorder-banner";
 import { Button } from "@/components/ui/button";
 import { getOrderByCode, getOrderCcmDisplay, getOrderEventTypes } from "@/lib/data/orders";
+import { getOrderQueueOffers } from "@/lib/data/queue-offers";
 import { isReorderEligible } from "@/lib/payment-cycle-display";
 import { formatUnit } from "@/lib/utils/format";
 import { getCurrentUser } from "@/lib/supabase/auth";
@@ -28,9 +30,10 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   const found = await getOrderByCode(code);
   if (!found) notFound();
   const { order, items, shipments } = found;
-  const [ccmInfo, orderEvents] = await Promise.all([
+  const [ccmInfo, orderEvents, queueOffers] = await Promise.all([
     getOrderCcmDisplay(order.id),
     getOrderEventTypes(order.id),
+    getOrderQueueOffers(order.id),
   ]);
   const reorderEligible = isReorderEligible(order.order_status, orderEvents);
 
@@ -53,6 +56,12 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
       {ccmInfo.fetchError ? (
         <div className="mt-4 rounded-2xl border border-brand-line bg-muted p-4">
           <p className="text-sm text-brand-ink-soft">Não foi possível atualizar a disponibilidade deste pedido agora.</p>
+        </div>
+      ) : null}
+
+      {queueOffers.enabled && queueOffers.offers.length > 0 ? (
+        <div className="mt-4">
+          <QueueOfferBanner orderId={order.id} offers={queueOffers.offers} items={items} />
         </div>
       ) : null}
 

@@ -224,4 +224,20 @@ outbox.post("/resolve-review/:orderId", exigirAdmin, async (req, res) => {
   }
 });
 
+/** GET /api/outbox/queue-offers/:orderId — customer reads their queue offers */
+outbox.get("/queue-offers/:orderId", exigirLogin, async (req, res) => {
+  try {
+    const orderId = req.params.orderId;
+    const { data, error } = await db()
+      .from("released_stock_offers")
+      .select("id, queue_id, order_id, order_item_id, qty_offered, qty_accepted, status, offer_expires_at, adjustment_expires_at, payment_cycle_id, created_at")
+      .eq("order_id", orderId)
+      .order("created_at", { ascending: false });
+    if (error) throw new ErroPedido(500, error.message);
+    res.json({ ok: true, offers: data || [] });
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
 export default outbox;

@@ -7,6 +7,7 @@ import { EconomicProtectionPanel } from "@/components/admin/economic-protection-
 import { FiscalStatusPanel } from "@/components/admin/fiscal-status-panel";
 import { ItemFulfillmentPanel } from "@/components/admin/item-fulfillment-panel";
 import { OrderActions } from "@/components/admin/order-actions";
+import { QueueMonitorPanel } from "@/components/admin/queue-monitor-panel";
 import { ShipmentActionsPanel } from "@/components/admin/shipment-actions";
 import { Card, NotConfigured, PageTitle } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { listActiveDrivers } from "@/app/admin/actions";
 import { adminGetOrder, adminGetItemFulfillmentSummary, configured } from "@/lib/admin/data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDateTime } from "@/lib/orders";
+import type { QueueOfferRow } from "@/lib/orders";
 
 const EVENT_LABEL: Record<string, string> = {
   criado: "Pedido criado",
@@ -48,6 +50,15 @@ const EVENT_LABEL: Record<string, string> = {
   item_fulfilled: "Item: atendido pelo fornecedor",
   item_removed_fulfillment: "Item: removido (fulfillment)",
   result_lock_invalidated: "Resultado econômico invalidado (complemento)",
+  queue_stock_offer: "Fila: oferta de estoque criada",
+  queue_offer_accepted: "Fila: oferta aceita",
+  queue_offer_declined: "Fila: oferta recusada",
+  queue_offer_expired: "Fila: oferta expirada",
+  queue_adjustment: "Fila: ajuste em andamento",
+  queue_adjustment_completed: "Fila: ajuste concluído",
+  queue_adjustment_payment_wins: "Fila: pagamento venceu o ajuste",
+  queue_adjustment_pix_paid_wins: "Fila: Pix pago venceu o ajuste",
+  queue_adjustment_payment_wins_at_rpc: "Fila: pagamento detectado no RPC",
 };
 
 const ACTOR_LABEL: Record<string, string> = {
@@ -66,10 +77,16 @@ export default async function AdminOrder({ params }: { params: Promise<{ code: s
   const found = await adminGetOrder(code);
   if (!found) notFound();
   const { order, items, events, shipments, occurrences, fiscalDocs, resultLock, freightAllocations } = found;
-  const [drivers, fulfillmentSummary, activeSuppliers] = await Promise.all([
+  const [drivers, fulfillmentSummary, activeSuppliers, queueOffers] = await Promise.all([
     listActiveDrivers(),
     adminGetItemFulfillmentSummary(order.id),
     createAdminClient().from("suppliers").select("id, trade_name").eq("active", true).order("trade_name").then((r) => r.data ?? []),
+    createAdminClient()
+      .from("released_stock_offers")
+      .select("id, queue_id, order_id, order_item_id, qty_offered, qty_accepted, status, offer_expires_at, adjustment_expires_at, payment_cycle_id, created_at")
+      .eq("order_id", order.id)
+      .order("created_at", { ascending: false })
+      .then((r) => (r.data as QueueOfferRow[] | null) ?? []),
   ]);
 
   return (
@@ -87,6 +104,10 @@ export default async function AdminOrder({ params }: { params: Promise<{ code: s
           </div>
         ) : null}
         <OrderDetail order={order} items={items} shipments={shipments} showCustomer />
+
+        {queueOffers.length > 0 ? (
+          <QueueMonitorPanel offers={queueOffers} items={items} />
+        ) : null}
 
         {fulfillmentSummary ? (
           <ItemFulfillmentPanel
