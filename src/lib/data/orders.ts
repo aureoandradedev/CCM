@@ -51,6 +51,16 @@ export async function getOrderByCode(code: string): Promise<{ order: OrderRow; i
   return { order: order as OrderRow, items: (items as OrderItemRow[] | null) ?? [], shipments: (shipments as OrderShipmentRow[] | null) ?? [] };
 }
 
+export async function getOrderEventTypes(orderId: string): Promise<{ type: string }[]> {
+  if (!isSupabaseConfigured()) return [];
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("order_events")
+    .select("type")
+    .eq("order_id", orderId);
+  return (data as { type: string }[] | null) ?? [];
+}
+
 const CCM_OFF: CcmOrderDisplay = { enabled: false, hasCcm: false, isCcmOnly: false, hasShortfall: false, items: [] };
 const CCM_ERROR: CcmOrderDisplay = { enabled: false, hasCcm: false, isCcmOnly: false, hasShortfall: false, items: [], fetchError: true };
 

@@ -128,29 +128,23 @@ describe("G: Winner timeout → backup activation", () => {
 // ═══════════════════════════════════════════════════════════════════════
 // H — Simultaneous mode: T_efetivo <= T_min
 // ═══════════════════════════════════════════════════════════════════════
-describe("H: Simultaneous mode (T ≤ T_min)", () => {
-  test("when cutoff is tight, both winner and backup get requests simultaneously", () => {
+describe("H: Pacote A backup timing (50/20/20)", () => {
+  test("tight cutoff (39min) → no backup", () => {
     const r = calculateEffectiveTimeout({
-      T_config: 45,
-      T_min: 10,
-      paymentEstimate: 30,
-      backupResponseEstimate: 20,
-      minutesUntilCutoff: 55,
+      T: 50, piso: 20, respReserva: 20,
+      minutesUntilCutoff: 39,
     });
-    assert.equal(r.simultaneous, true);
-    assert.equal(r.T_efetivo, 10);
-    assert.equal(r.reason, "simultaneous_t_lte_tmin");
-    // create_backup_request is called immediately after initializeSupplierRoles
+    assert.equal(r.backupAt, null);
+    assert.equal(r.reason, "no_backup_time");
   });
 
-  test("not simultaneous when there is enough time", () => {
+  test("comfortable cutoff (200min) → full T=50", () => {
     const r = calculateEffectiveTimeout({
-      T_config: 45,
-      T_min: 10,
-      paymentEstimate: 30,
-      backupResponseEstimate: 20,
+      T: 50, piso: 20, respReserva: 20,
       minutesUntilCutoff: 200,
     });
+    assert.equal(r.T_efetivo, 50);
+    assert.equal(r.backupAt, 50);
     assert.equal(r.simultaneous, false);
   });
 });

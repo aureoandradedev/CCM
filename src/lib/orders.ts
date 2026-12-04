@@ -15,6 +15,7 @@ export type OrderStatus = keyof typeof ORDER_STATUS;
 
 export const PAYMENT_STATUS = {
   pendente: { label: "Pendente", tone: "yellow" },
+  autorizado: { label: "Autorizado", tone: "blue" },
   pago: { label: "Pago", tone: "green" },
   negado: { label: "Negado", tone: "red" },
   estornado: { label: "Estornado", tone: "slate" },

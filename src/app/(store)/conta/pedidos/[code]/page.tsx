@@ -9,9 +9,12 @@ import { CancelOrderButton } from "@/components/account/cancel-order-button";
 import { ChoosePayment } from "@/components/account/choose-payment";
 import { CustomerRemoveItem } from "@/components/account/customer-remove-item";
 import { OrderDetail } from "@/components/account/order-detail";
+import { PaymentCycleInfo } from "@/components/account/payment-cycle-info";
 import { PayNow } from "@/components/account/pay-now";
+import { ReorderBanner } from "@/components/account/reorder-banner";
 import { Button } from "@/components/ui/button";
-import { getOrderByCode, getOrderCcmDisplay } from "@/lib/data/orders";
+import { getOrderByCode, getOrderCcmDisplay, getOrderEventTypes } from "@/lib/data/orders";
+import { isReorderEligible } from "@/lib/payment-cycle-display";
 import { formatUnit } from "@/lib/utils/format";
 import { getCurrentUser } from "@/lib/supabase/auth";
 import type { CcmOrderDisplay, CcmItemDisplay, OrderItemRow } from "@/lib/orders";
@@ -25,7 +28,11 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
   const found = await getOrderByCode(code);
   if (!found) notFound();
   const { order, items, shipments } = found;
-  const ccmInfo = await getOrderCcmDisplay(order.id);
+  const [ccmInfo, orderEvents] = await Promise.all([
+    getOrderCcmDisplay(order.id),
+    getOrderEventTypes(order.id),
+  ]);
+  const reorderEligible = isReorderEligible(order.order_status, orderEvents);
 
   const aguardandoAceite = order.customer_acceptance_required === true && !order.customer_accepted_at && order.order_status === "aguardando-confirmacao";
   const escolherMetodo = order.order_status === "aguardando-pagamento" && order.payment_method == null;
@@ -78,6 +85,12 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
         </div>
       ) : null}
 
+      {order.order_status === "aguardando-pagamento" ? (
+        <div className="mt-4">
+          <PaymentCycleInfo orderId={order.id} orderStatus={order.order_status} paymentStatus={order.payment_status} />
+        </div>
+      ) : null}
+
       {escolherMetodo ? (
         <div className="mt-4">
           <ChoosePayment orderId={order.id} orderCode={order.code} totalCentavos={order.total_centavos} pricingVersion={order.pricing_version} />
@@ -87,6 +100,12 @@ export default async function OrderPage({ params }: { params: Promise<{ code: st
       {podePagar ? (
         <div className="mt-4">
           <PayNow orderId={order.id} orderCode={order.code} totalCentavos={order.total_centavos} pricingVersion={order.pricing_version} metodo={order.payment_method === "pix" ? "pix" : "cartao"} />
+        </div>
+      ) : null}
+
+      {reorderEligible ? (
+        <div className="mt-4">
+          <ReorderBanner orderId={order.id} orderCode={order.code} />
         </div>
       ) : null}
 

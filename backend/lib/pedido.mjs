@@ -13,7 +13,7 @@ import { atacadoAtivo, calcularFrete, descontoPixCentavos, metodoEhPix, metodoOn
 import { computeShipments } from "./delivery-promise.mjs";
 import { routeAndReserveCcmStock } from "./ccm-stock.mjs";
 import { rankAllProducts, extractWinnerBackup } from "./ranking.mjs";
-import { getTimeoutConfigs, calculateEffectiveTimeout, computeExpiresAt, minutesUntilCutoff } from "./supplier-timeout.mjs";
+import { getTimeoutConfigs, calculateEffectiveTimeout, computeExpiresAt, computeExpiresAtBusiness, computeLadderSteps, getSupplierCalendar, minutesUntilCutoff } from "./supplier-timeout.mjs";
 
 export class ErroPedido extends Error {
   constructor(status, erro, extra = {}) {
@@ -622,34 +622,38 @@ async function initializeSupplierRoles(orderId, suppliersPayload, itens, oiMap) 
 
     if (!requests || requests.length === 0) return;
 
-    // 6. Calculate effective timeout
+    // 6. Calculate effective timeout using business time (Pacote A)
     const timeoutConfig = await getTimeoutConfigs();
 
-    // Try to get cutoff time from the first supplier's commercial terms
+    // Load supplier calendar (business hours + holidays) for business-time computation
+    let supplierCalendar = { businessHours: null, holidays: [], cutoffTime: null };
     let cutoffMinutes = null;
     try {
       const firstSupplierId = requests[0]?.supplier_id;
       if (firstSupplierId) {
-        const { data: terms } = await db()
-          .from("supplier_commercial_terms")
-          .select("cutoff_time")
-          .eq("supplier_id", firstSupplierId)
-          .eq("active", true)
-          .maybeSingle();
-        if (terms?.cutoff_time) {
-          cutoffMinutes = minutesUntilCutoff(terms.cutoff_time);
+        supplierCalendar = await getSupplierCalendar(firstSupplierId);
+        if (supplierCalendar.cutoffTime) {
+          cutoffMinutes = minutesUntilCutoff(supplierCalendar.cutoffTime, {
+            businessHours: supplierCalendar.businessHours,
+            holidays: supplierCalendar.holidays,
+            useBusinessTime: true,
+          });
         }
       }
     } catch (e) {
       // cutoff lookup failed — use T_config
     }
 
-    const { T_efetivo, simultaneous, reason: tReason } = calculateEffectiveTimeout({
-      ...timeoutConfig,
+    const { T_efetivo, backupAt, reason: tReason } = calculateEffectiveTimeout({
+      T: timeoutConfig.T,
+      piso: timeoutConfig.piso,
+      respReserva: timeoutConfig.respReserva,
       minutesUntilCutoff: cutoffMinutes,
     });
 
-    const expiresAt = computeExpiresAt(T_efetivo);
+    const expiresAt = computeExpiresAtBusiness(
+      T_efetivo, supplierCalendar.businessHours, supplierCalendar.holidays,
+    );
 
     // 7. Build roles payload: determine which supplier_request is winner vs backup
     const roles = [];
@@ -671,39 +675,37 @@ async function initializeSupplierRoles(orderId, suppliersPayload, itens, oiMap) 
       p_residuals: residuals,
     });
 
-    // 9. If T <= T_min → simultaneous: create backup requests immediately
-    if (simultaneous) {
-      for (const req of requests) {
-        if (allWinnerSupplierIds.has(req.supplier_id)) {
-          try {
-            const { data: backupResult } = await db().rpc("create_backup_request", {
-              p_winner_request_id: req.id,
-            });
-            if (backupResult?.ok && backupResult?.backup_request_id) {
-              // Set backup expires_at
-              const backupExpiresAt = computeExpiresAt(timeoutConfig.backupResponseEstimate);
-              await db().from("supplier_requests")
-                .update({ expires_at: backupExpiresAt })
-                .eq("id", backupResult.backup_request_id);
-            }
-          } catch (e) {
-            console.error("[simultaneous-backup]", orderId, e?.message ?? e);
+    // 9. Pre-compute ladder steps in business time for winner requests
+    const sentAt = new Date();
+    for (const req of requests) {
+      if (allWinnerSupplierIds.has(req.supplier_id)) {
+        try {
+          const ladderSteps = computeLadderSteps(
+            sentAt, T_efetivo,
+            supplierCalendar.businessHours, supplierCalendar.holidays,
+          );
+          for (const step of ladderSteps) {
+            await db().from("supplier_notification_ladder").insert({
+              supplier_request_id: req.id,
+              step_minutes: step.step_minutes,
+              fire_at: step.fire_at,
+              channel: "outbox",
+              idempotency_key: `${req.id}:ladder:${step.step_minutes}`,
+            }).onConflict("idempotency_key").ignore();
           }
+        } catch (e) {
+          console.error("[ladder-precompute]", orderId, e?.message ?? e);
         }
       }
-      await registrarEvento(orderId, "simultaneous_backup_created", {
-        reason: tReason,
-        T_efetivo,
-        T_min: timeoutConfig.T_min,
-      });
     }
 
     await registrarEvento(orderId, "ranking_initialized", {
       products_ranked: rankings.length,
       winners: [...winnerSuppliers.entries()].map(([mp, w]) => ({ master_product_id: mp, supplier_id: w.supplier_id })),
       T_efetivo,
-      simultaneous,
+      backupAt,
       reason: tReason,
+      business_time: true,
     });
   } catch (e) {
     console.error("[ranking] initialization failed (non-fatal)", orderId, e?.message ?? e);

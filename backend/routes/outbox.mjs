@@ -2,7 +2,10 @@ import { Router } from "express";
 import { createHash } from "node:crypto";
 
 import { ErroPedido } from "../lib/pedido.mjs";
-import { db, exigirLogin } from "../lib/supabase.mjs";
+import { capturarCartaoAutorizado, cancelarCartaoAutorizado } from "../lib/pagamentos.mjs";
+import { processReconciliationOutbox } from "../lib/reconciliation.mjs";
+import { processNonpaymentCleanupOutbox } from "../lib/nonpayment-cleanup.mjs";
+import { db, exigirLogin, exigirAdmin } from "../lib/supabase.mjs";
 import { runResultProtection } from "../lib/ccm-economic-protection.mjs";
 
 const outbox = Router();
@@ -83,6 +86,108 @@ outbox.post("/supplier-gate", exigirLogin, async (req, res) => {
       }
     }
 
+    res.json(data);
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** POST /api/outbox/process-card-lifecycle — process capture/void outbox events */
+outbox.post("/process-card-lifecycle", async (req, res) => {
+  const CARD_EVENTS = ["capture_card_ready", "void_card_ready", "void_card_stale"];
+  try {
+    const { data: events, error: fetchErr } = await db()
+      .from("order_notification_outbox")
+      .select("id, order_id, event_type, payload")
+      .eq("status", "pending")
+      .in("event_type", CARD_EVENTS)
+      .order("created_at", { ascending: true })
+      .limit(20);
+    if (fetchErr) throw new ErroPedido(500, fetchErr.message);
+    if (!events?.length) return res.json({ ok: true, processed: 0, results: [] });
+
+    const results = [];
+    for (const evt of events) {
+      let status = "sent";
+      let detail = {};
+      try {
+        const actor = { id: null, kind: "system" };
+        if (evt.event_type === "capture_card_ready") {
+          detail = await capturarCartaoAutorizado(evt.order_id, actor);
+        } else {
+          const reason = evt.event_type === "void_card_stale" ? "stale_authorization" : "supply_failed";
+          detail = await cancelarCartaoAutorizado(evt.order_id, reason, actor);
+        }
+      } catch (e) {
+        if (e instanceof ErroPedido && [404, 409, 422].includes(e.status)) {
+          status = "skipped";
+          detail = { skipped: e.message };
+        } else {
+          status = "failed";
+          detail = { error: e?.message };
+          console.error(`[card-lifecycle] ${evt.event_type} failed for order ${evt.order_id}:`, e?.message);
+        }
+      }
+
+      const patch = { status };
+      if (status === "sent") patch.sent_at = new Date().toISOString();
+      await db().from("order_notification_outbox").update(patch).eq("id", evt.id);
+
+      results.push({ id: evt.id, order_id: evt.order_id, event_type: evt.event_type, status, ...detail });
+    }
+
+    res.json({ ok: true, processed: results.length, results });
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** POST /api/outbox/process-nonpayment-cleanup — process nonpayment cleanup events */
+outbox.post("/process-nonpayment-cleanup", async (req, res) => {
+  try {
+    const result = await processNonpaymentCleanupOutbox();
+    res.json(result);
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** POST /api/outbox/process-reconciliation — process payment reconciliation outbox events */
+outbox.post("/process-reconciliation", async (req, res) => {
+  try {
+    const result = await processReconciliationOutbox();
+    res.json(result);
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** GET /api/outbox/payment-review-queue — admin view of orders needing review */
+outbox.get("/payment-review-queue", exigirAdmin, async (req, res) => {
+  try {
+    const { data, error } = await db().rpc("get_payment_review_queue");
+    if (error) throw new ErroPedido(500, error.message);
+    res.json(data);
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** POST /api/outbox/resolve-review/:orderId — admin resolves a payment review */
+outbox.post("/resolve-review/:orderId", exigirAdmin, async (req, res) => {
+  try {
+    const { resolution, reason } = req.body || {};
+    if (!["confirm_paid", "confirm_not_paid", "void_authorized"].includes(resolution)) {
+      throw new ErroPedido(400, "resolution must be: confirm_paid, confirm_not_paid, or void_authorized");
+    }
+    const { data, error } = await db().rpc("resolve_payment_review", {
+      p_order_id: req.params.orderId,
+      p_resolution: resolution,
+      p_reason: reason || null,
+      p_actor_id: req.usuario?.id || null,
+    });
+    if (error) throw new ErroPedido(500, error.message);
+    if (!data?.ok) throw new ErroPedido(422, data?.error || "resolve failed");
     res.json(data);
   } catch (e) {
     responderErro(res, e);

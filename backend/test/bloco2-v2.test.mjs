@@ -81,35 +81,32 @@ describe("extractWinnerBackup cost scenarios", () => {
 // C. Simultaneous winner+backup scenarios
 // ============================================================================
 
-describe("simultaneous winner+backup (T <= T_min)", () => {
-  const defaults = {
-    T_config: 45,
-    T_min: 10,
-    paymentEstimate: 30,
-    backupResponseEstimate: 20,
-  };
+describe("Pacote A: backup timing (50/20/20)", () => {
+  const defaults = { T: 50, piso: 20, respReserva: 20 };
 
-  test("very tight cutoff → both requests go out simultaneously", () => {
-    const r = calculateEffectiveTimeout({ ...defaults, minutesUntilCutoff: 50 });
-    assert.equal(r.simultaneous, true);
-    assert.equal(r.T_efetivo, 10);
-  });
-
-  test("comfortable cutoff → sequential (winner first)", () => {
+  test("plenty of time → full T=50, backup at 50min", () => {
     const r = calculateEffectiveTimeout({ ...defaults, minutesUntilCutoff: 200 });
+    assert.equal(r.T_efetivo, 50);
+    assert.equal(r.backupAt, 50);
     assert.equal(r.simultaneous, false);
-    assert.equal(r.T_efetivo, 45);
   });
 
-  test("edge: exactly T_min → simultaneous", () => {
+  test("tight: 60min → compressed to 40, backup at 40", () => {
     const r = calculateEffectiveTimeout({ ...defaults, minutesUntilCutoff: 60 });
-    assert.equal(r.simultaneous, true);
-    assert.equal(r.T_efetivo, 10);
+    assert.equal(r.T_efetivo, 40);
+    assert.equal(r.backupAt, 40);
   });
 
-  test("edge: T_min + 1 → NOT simultaneous", () => {
-    const r = calculateEffectiveTimeout({ ...defaults, minutesUntilCutoff: 61 });
-    assert.equal(r.simultaneous, false);
+  test("very tight: 40min → piso=20, backup at 20", () => {
+    const r = calculateEffectiveTimeout({ ...defaults, minutesUntilCutoff: 40 });
+    assert.equal(r.T_efetivo, 20);
+    assert.equal(r.backupAt, 20);
+  });
+
+  test("too tight: 10min → no backup", () => {
+    const r = calculateEffectiveTimeout({ ...defaults, minutesUntilCutoff: 10 });
+    assert.equal(r.backupAt, null);
+    assert.equal(r.reason, "no_backup_time");
   });
 });
 

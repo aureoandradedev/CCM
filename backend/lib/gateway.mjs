@@ -47,11 +47,32 @@ export const gateway = {
   async criarPagamentoCartao(args) {
     if (ehMock()) {
       const negar = String(args.paymentToken || "").toLowerCase().includes("negar");
+      const isDebit = args.tipo === "debito";
+      const captureImmediate = isDebit || args.captureImmediate !== false;
       const paymentId = `mock-card-${randomUUID()}`;
-      mockPagamentos.set(paymentId, { tipo: "cartao", status: negar ? 3 : 2, criadoEm: Date.now(), amount: args.amountCentavos });
-      return { paymentId, status: negar ? 3 : 2, returnCode: negar ? "05" : "4", returnMessage: negar ? "Not Authorized" : "Operation Successful" };
+      const finalStatus = negar ? 3 : (captureImmediate ? 2 : 1);
+      mockPagamentos.set(paymentId, { tipo: "cartao", status: finalStatus, criadoEm: Date.now(), amount: args.amountCentavos });
+      return { paymentId, status: finalStatus, returnCode: negar ? "05" : "4", returnMessage: negar ? "Not Authorized" : "Operation Successful" };
     }
     return cielo.criarPagamentoCartao(args);
+  },
+
+  async capturarCartao(paymentId, amountCentavos) {
+    if (ehMock()) {
+      const m = mockPagamentos.get(paymentId);
+      if (m) m.status = 2;
+      return { httpStatus: 200, status: 2, returnCode: "6", returnMessage: "Operation Successful", raw: {} };
+    }
+    return cielo.capturarCartao(paymentId, amountCentavos);
+  },
+
+  async cancelarAutorizacao(paymentId, amountCentavos) {
+    if (ehMock()) {
+      const m = mockPagamentos.get(paymentId);
+      if (m) m.status = 10;
+      return { httpStatus: 200, status: 10, returnCode: "9", returnMessage: "Operation Successful", raw: {} };
+    }
+    return cielo.cancelarAutorizacao(paymentId, amountCentavos);
   },
 
   async devolver(paymentId, amountCentavos, opts = {}) {

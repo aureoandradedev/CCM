@@ -23,6 +23,62 @@ import { db, registrarEvento } from "./supabase.mjs";
 import { lockCcmStockForPayment, getEffectivePixExpiration, confirmCcmStockSale } from "./ccm-payment-lock.mjs";
 import { checkResultProtectionGate, useOrderCredit } from "./ccm-economic-protection.mjs";
 
+// ─── Payment Cycle V2 helpers ─────────────────────────────────────────────
+
+async function isPaymentCycleV2() {
+  const { data } = await db().rpc("is_ccm_payment_cycle_v2_enabled");
+  return data === true;
+}
+
+async function recordAttemptV2(orderId, method, idempotencyKey) {
+  if (!(await isPaymentCycleV2())) return null;
+  const { data, error } = await db().rpc("record_payment_attempt", {
+    p_order_id: orderId,
+    p_method: method,
+    p_idempotency_key: idempotencyKey,
+  });
+  if (error) {
+    console.error("[payment-cycle-v2] record_attempt error:", error.message);
+    return null;
+  }
+  if (!data?.ok) {
+    const errMsg = data?.error || "unknown";
+    if (errMsg === "max_attempts_reached") {
+      throw new ErroPedido(429, "Número máximo de tentativas atingido para este método. Tente outro.");
+    }
+    if (errMsg === "past_payment_deadline") {
+      throw new ErroPedido(410, "Prazo de pagamento expirado.");
+    }
+    if (errMsg === "past_shipping_cutoff") {
+      throw new ErroPedido(410, "Prazo de envio expirado.");
+    }
+    if (errMsg === "retry_interval_not_elapsed") {
+      throw new ErroPedido(429, "Aguarde o intervalo entre tentativas.", { retryAfter: data.retry_after });
+    }
+    if (errMsg === "not_awaiting_payment" || errMsg === "already_paid") {
+      return null;
+    }
+    console.warn("[payment-cycle-v2] attempt rejected:", errMsg);
+    return null;
+  }
+  return data;
+}
+
+async function completeAttemptV2(attemptId, result, providerPaymentId, providerStatus, detail) {
+  if (!attemptId) return;
+  try {
+    await db().rpc("complete_payment_attempt", {
+      p_attempt_id: attemptId,
+      p_result: result,
+      p_provider_payment_id: providerPaymentId || null,
+      p_provider_status: providerStatus || null,
+      p_result_detail: detail || null,
+    });
+  } catch (e) {
+    console.error("[payment-cycle-v2] complete_attempt error:", e?.message);
+  }
+}
+
 const CAMPOS_CARTAO_PROIBIDOS = ["cardNumber", "cardnumber", "number", "pan", "cvv", "cvc", "securityCode", "expiration", "expiry", "holder", "cardHolder"];
 
 const ORDER_COLS =
@@ -163,6 +219,10 @@ export async function criarPix({ orderId, clientTag, confirmedPricingVersion }) 
     return { ok: true, orderId, orderCode: order.code, qrCodeString: order.pix_qr_code?.copiaECola || "", qrCodeBase64: order.pix_qr_code?.base64 || "", expiraEm: order.pix_expires_at, reaproveitado: true };
   }
 
+  // Pacote A: record payment attempt V2 (enforces limits, deadline, cutoff)
+  const pixIdemKey = `${orderId}:pix:${Date.now()}`;
+  const attemptV2 = await recordAttemptV2(orderId, "pix", pixIdemKey);
+
   // CCM Etapa 4: lock CCM stock BEFORE payment lock (throws on shortfall)
   await lockCcmStockForPayment(orderId);
 
@@ -182,9 +242,11 @@ export async function criarPix({ orderId, clientTag, confirmedPricingVersion }) 
     if (pagamentoAprovadoPorProvedor(c.status, "pix")) {
       await confirmarPedidoPago(orderId, { payment_provider: gateway.provider(), cielo_payment_id: decisao.cieloPaymentId });
       await concluirLock(orderId, travado.payment_lock, "pago", decisao.cieloPaymentId);
+      await completeAttemptV2(attemptV2?.attempt_id, "approved", decisao.cieloPaymentId);
       return { ok: true, orderId, orderCode: order.code, status: "pago", recuperado: true };
     }
     await concluirLock(orderId, travado.payment_lock, "negado", decisao.cieloPaymentId);
+    await completeAttemptV2(attemptV2?.attempt_id, "denied", decisao.cieloPaymentId);
     return criarPix({ orderId, clientTag, confirmedPricingVersion });
   }
 
@@ -201,6 +263,7 @@ export async function criarPix({ orderId, clientTag, confirmedPricingVersion }) 
   } catch (e) {
     console.error("[pix] erro no gateway:", e?.response?.data || e.message);
     await marcarReconciliacao(orderId, lock);
+    await completeAttemptV2(attemptV2?.attempt_id, "error", null, null, { error: e?.message });
     throw new ErroPedido(409, "Não foi possível gerar o Pix agora. Tente de novo em instantes.", { emVerificacao: true });
   }
 
@@ -220,7 +283,7 @@ export async function criarPix({ orderId, clientTag, confirmedPricingVersion }) 
   await concluirLock(orderId, lock, "pix-gerado", cobranca.paymentId);
   await registrarEvento(orderId, "pix-gerado", { paymentId: cobranca.paymentId, expiraEm });
 
-  return { ok: true, orderId, orderCode: order.code, qrCodeString: cobranca.qrCodeString, qrCodeBase64: cobranca.qrCodeBase64, expiraEm };
+  return { ok: true, orderId, orderCode: order.code, qrCodeString: cobranca.qrCodeString, qrCodeBase64: cobranca.qrCodeBase64, expiraEm, attemptId: attemptV2?.attempt_id };
 }
 
 export async function statusPix(orderId) {
@@ -248,7 +311,25 @@ export async function webhook(body) {
     const { data: order } = await db().from("orders").select("id, payment_status, refund_status").eq("cielo_payment_id", paymentId).limit(1).maybeSingle();
     if (!order) return;
     if (["estornado", "processando", "incerto"].includes(order.refund_status || "")) return;
-    if (order.payment_status !== "pago") await confirmarPedidoPago(order.id, {}, { kind: "webhook" });
+    if (order.payment_status !== "pago") {
+      await confirmarPedidoPago(order.id, {}, { kind: "webhook" });
+      // Pacote A: complete any active payment attempt for this order
+      try {
+        const { data: activeAttempt } = await db()
+          .from("payment_attempts")
+          .select("id")
+          .eq("order_id", order.id)
+          .eq("status", "active")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (activeAttempt) {
+          await completeAttemptV2(activeAttempt.id, "approved", paymentId);
+        }
+      } catch (e2) {
+        console.warn("[webhook] attempt complete error:", e2?.message);
+      }
+    }
   } catch (e) {
     console.error("[webhook] erro:", e?.response?.data || e.message);
   }
@@ -269,6 +350,16 @@ export async function cobrarCartao(body) {
   guardaPedidoPagavel(order);
   verificarPricingVersion(order, confirmedPricingVersion);
   if (order.payment_status === "pago") return { ok: true, orderId, orderCode: order.code, status: "pago", reaproveitado: true };
+  if (order.payment_status === "autorizado") return { ok: true, orderId, orderCode: order.code, status: "autorizado", reaproveitado: true };
+
+  // Pacote A: record payment attempt V2 (enforces limits, deadline, cutoff)
+  const cardMethod = tipo === "debito" ? "cartao-debito" : "cartao-credito";
+  const cardIdemKey = `${orderId}:${cardMethod}:${Date.now()}`;
+  const cardAttemptV2 = await recordAttemptV2(orderId, cardMethod, cardIdemKey);
+
+  // Pacote A: authorize-only for credit cards when V2 is active
+  const v2Active = await isPaymentCycleV2();
+  const authorizeOnly = v2Active && tipo === "credito";
 
   // CCM Etapa 4: lock CCM stock BEFORE payment lock (throws on shortfall)
   await lockCcmStockForPayment(orderId);
@@ -284,11 +375,23 @@ export async function cobrarCartao(body) {
   if (decisao.acao === "recuperar") {
     const c = await gateway.consultar(decisao.cieloPaymentId);
     if (pagamentoAprovadoPorProvedor(c.status, "cartao")) {
+      if (authorizeOnly && Number(c.status) === 1) {
+        await confirmarPedidoAutorizado(orderId, {
+          payment_provider: gateway.provider(),
+          cielo_payment_id: decisao.cieloPaymentId,
+          card_amount_centavos: order.total_centavos,
+        });
+        await concluirLock(orderId, travado.payment_lock, "autorizado", decisao.cieloPaymentId);
+        await completeAttemptV2(cardAttemptV2?.attempt_id, "authorized", decisao.cieloPaymentId);
+        return { ok: true, orderId, orderCode: order.code, status: "autorizado", recuperado: true };
+      }
       await confirmarPedidoPago(orderId, { payment_provider: gateway.provider(), payment_method: `cartao-${travado.payment_lock?.tipo || tipo}`, cielo_payment_id: decisao.cieloPaymentId, card_amount_centavos: order.total_centavos });
       await concluirLock(orderId, travado.payment_lock, "pago", decisao.cieloPaymentId);
+      await completeAttemptV2(cardAttemptV2?.attempt_id, "approved", decisao.cieloPaymentId);
       return { ok: true, orderId, orderCode: order.code, status: "pago", recuperado: true };
     }
     await concluirLock(orderId, travado.payment_lock, "negado", decisao.cieloPaymentId);
+    await completeAttemptV2(cardAttemptV2?.attempt_id, "denied", decisao.cieloPaymentId);
     return cobrarCartao(body);
   }
 
@@ -304,11 +407,27 @@ export async function cobrarCartao(body) {
       paymentToken,
       brand,
       dados3ds,
+      captureImmediate: !authorizeOnly,
     });
   } catch (e) {
     console.error("[cartao] erro no gateway:", e?.response?.data || e.message);
     await marcarReconciliacao(orderId, lock);
+    await completeAttemptV2(cardAttemptV2?.attempt_id, "error", null, null, { error: e?.message });
     throw new ErroPedido(409, "Não foi possível concluir a cobrança. Não tente de novo antes de conferir com a televendas.", { emVerificacao: true });
+  }
+
+  // Authorize-only: Status 1 = authorized (hold placed, not captured)
+  if (authorizeOnly && Number(venda.status) === 1) {
+    await confirmarPedidoAutorizado(orderId, {
+      payment_provider: gateway.provider(),
+      cielo_payment_id: venda.paymentId,
+      card_amount_centavos: order.total_centavos,
+      card_return_code: String(venda.returnCode ?? ""),
+      card_return_message: String(venda.returnMessage ?? ""),
+    });
+    await concluirLock(orderId, lock, "autorizado", venda.paymentId);
+    await completeAttemptV2(cardAttemptV2?.attempt_id, "authorized", venda.paymentId, String(venda.status));
+    return { ok: true, orderId, orderCode: order.code, status: "autorizado" };
   }
 
   if (pagamentoAprovadoPorProvedor(venda.status, "cartao")) {
@@ -321,6 +440,7 @@ export async function cobrarCartao(body) {
       card_return_message: String(venda.returnMessage ?? ""),
     });
     await concluirLock(orderId, lock, "pago", venda.paymentId);
+    await completeAttemptV2(cardAttemptV2?.attempt_id, "approved", venda.paymentId, String(venda.status));
     return { ok: true, orderId, orderCode: order.code, status: "pago" };
   }
 
@@ -329,8 +449,138 @@ export async function cobrarCartao(body) {
     .update({ payment_status: "negado", payment_provider: gateway.provider(), cielo_payment_id: venda.paymentId, card_return_code: String(venda.returnCode ?? ""), card_return_message: String(venda.returnMessage ?? "") })
     .eq("id", orderId);
   await concluirLock(orderId, lock, "negado", venda.paymentId);
+  await completeAttemptV2(cardAttemptV2?.attempt_id, "denied", venda.paymentId, String(venda.status), { returnCode: venda.returnCode, returnMessage: venda.returnMessage });
   await registrarEvento(orderId, "cartao-negado", { returnCode: venda.returnCode, returnMessage: venda.returnMessage });
   throw new ErroPedido(402, "Pagamento não autorizado pela operadora. Confira os dados ou use outro cartão.", { returnCode: venda.returnCode });
+}
+
+/* ============= AUTHORIZE-ONLY: confirm, capture, void ============= */
+
+async function confirmarPedidoAutorizado(orderId, extras = {}) {
+  const { data, error } = await db().rpc("confirm_card_authorized", {
+    p_order_id: orderId,
+    p_cielo_payment_id: extras.cielo_payment_id || null,
+    p_amount_centavos: extras.card_amount_centavos || 0,
+  });
+  if (error) {
+    console.error("[authorize] RPC error:", error.message);
+    throw new ErroPedido(500, error.message);
+  }
+  if (!data?.ok && data?.error !== 'flag_off') {
+    throw new ErroPedido(500, data?.error || "confirm_card_authorized failed");
+  }
+
+  // Update remaining fields that the RPC doesn't handle
+  await db().from("orders").update({
+    payment_provider: extras.payment_provider || gateway.provider(),
+    payment_method: "cartao-credito",
+    card_return_code: extras.card_return_code || null,
+    card_return_message: extras.card_return_message || null,
+  }).eq("id", orderId);
+
+  // CCM Etapa 5: confirm CCM stock sale (payment_lock → sold + inventory movements)
+  try { await confirmCcmStockSale(orderId); } catch (e) {
+    console.error("[ccm-sale] confirm on authorize:", orderId, e?.message ?? e);
+  }
+
+  // Create official POs from confirmed supplier requests
+  try { await db().rpc("create_official_pos_from_requests", { p_order_id: orderId }); } catch (e) {
+    console.error("[create_official_pos] on authorize:", orderId, e?.message ?? e);
+  }
+
+  // Revoke guest tokens
+  try { await db().rpc("revoke_order_tokens", { p_order_id: orderId }); } catch (e) {
+    console.error("[revoke_tokens] on authorize:", orderId, e?.message ?? e);
+  }
+}
+
+export async function capturarCartaoAutorizado(orderId, actor = null) {
+  const order = await carregarPedido(orderId);
+  if (!order) throw new ErroPedido(404, "Pedido não encontrado.");
+  if (order.payment_status !== "autorizado") throw new ErroPedido(409, "Pedido não está autorizado para captura.");
+  if (!order.cielo_payment_id) throw new ErroPedido(422, "Pedido sem PaymentId de autorização.");
+
+  const amount = Number(order.card_amount_centavos || order.total_centavos);
+
+  let result;
+  try {
+    result = await gateway.capturarCartao(order.cielo_payment_id, amount);
+  } catch (e) {
+    console.error("[capture] gateway error:", e?.response?.data || e.message);
+    throw new ErroPedido(502, "Falha ao capturar o pagamento na operadora.", { error: e.message });
+  }
+
+  if (Number(result.status) !== 2) {
+    console.error("[capture] unexpected status:", result);
+    throw new ErroPedido(502, "Captura não confirmada pela operadora.", { status: result.status, returnCode: result.returnCode });
+  }
+
+  // Mark as captured in DB
+  const { data: rpcResult, error } = await db().rpc("capture_card_payment", {
+    p_order_id: orderId,
+    p_actor_id: actor?.id || null,
+  });
+  if (error) throw new ErroPedido(500, error.message);
+
+  // Update payment attempt: authorized → approved
+  try {
+    await db().from("payment_attempts")
+      .update({ result: "approved", captured_at: new Date().toISOString() })
+      .eq("order_id", orderId)
+      .eq("result", "authorized")
+      .eq("method", "cartao-credito");
+  } catch (e) {
+    console.error("[capture] payment_attempt update:", e?.message);
+  }
+
+  // Bloco 3: mark reserved credit as used
+  try { await useOrderCredit(orderId); } catch (e) {
+    console.error("[economic-protection] use credit on capture:", orderId, e?.message ?? e);
+  }
+
+  return { ok: true, orderId, status: "pago", captured: true };
+}
+
+export async function cancelarCartaoAutorizado(orderId, reason = "supply_failed", actor = null) {
+  const order = await carregarPedido(orderId);
+  if (!order) throw new ErroPedido(404, "Pedido não encontrado.");
+  if (order.payment_status !== "autorizado") throw new ErroPedido(409, "Pedido não está autorizado para cancelamento.");
+  if (!order.cielo_payment_id) throw new ErroPedido(422, "Pedido sem PaymentId de autorização.");
+
+  const amount = Number(order.card_amount_centavos || order.total_centavos);
+
+  let result;
+  try {
+    result = await gateway.cancelarAutorizacao(order.cielo_payment_id, amount);
+  } catch (e) {
+    console.error("[void] gateway error:", e?.response?.data || e.message);
+    throw new ErroPedido(502, "Falha ao cancelar autorização na operadora.", { error: e.message });
+  }
+
+  if (![10, 11].includes(Number(result.status))) {
+    console.error("[void] unexpected status:", result);
+    throw new ErroPedido(502, "Cancelamento não confirmado pela operadora.", { status: result.status });
+  }
+
+  const { error } = await db().rpc("void_card_authorization", {
+    p_order_id: orderId,
+    p_reason: reason,
+    p_actor_id: actor?.id || null,
+  });
+  if (error) throw new ErroPedido(500, error.message);
+
+  // Update payment attempt: authorized → voided
+  try {
+    await db().from("payment_attempts")
+      .update({ result: "voided", voided_at: new Date().toISOString() })
+      .eq("order_id", orderId)
+      .eq("result", "authorized")
+      .eq("method", "cartao-credito");
+  } catch (e) {
+    console.error("[void] payment_attempt update:", e?.message);
+  }
+
+  return { ok: true, orderId, status: "cancelado", voided: true };
 }
 
 export async function tokenSop() {

@@ -45,6 +45,8 @@ function pixProvider() {
 // 0 NotFinished, 1 Authorized, 2 Paid, 3 Denied, 10 Voided, 11 Refunded, 12 Pending, 13 Aborted, 20 Scheduled.
 export function traduzStatusCielo(status) {
   switch (Number(status)) {
+    case 1:
+      return "autorizado";
     case 2:
       return "pago";
     case 11:
@@ -54,7 +56,7 @@ export function traduzStatusCielo(status) {
     case 13:
       return "negado";
     default:
-      return "pendente"; // 0, 1, 12 (QR gerado/aguardando), 20
+      return "pendente"; // 0, 12 (QR gerado/aguardando), 20
   }
 }
 
@@ -125,6 +127,7 @@ export async function criarPagamentoCartao({
   paymentToken,
   brand,
   dados3ds,
+  captureImmediate = true,
 }) {
   const { create } = baseUrls();
   const amount = Math.round(Number(amountCentavos));
@@ -141,10 +144,9 @@ export async function criarPagamentoCartao({
       Type: "DebitCard",
       Provider: "Cielo",
       Amount: amount,
-      Authenticate: true, // débito exige autenticação
-      Capture: true, // captura automática
+      Authenticate: true,
+      Capture: true, // débito sempre captura imediata
       DebitCard: { PaymentToken: String(paymentToken), Brand: String(brand || "") },
-      // Dados do 3DS 2.2 vindos do front (resultado da autenticação).
       ExternalAuthentication: {
         Cavv: dados3ds?.Cavv,
         Xid: dados3ds?.Xid,
@@ -158,8 +160,8 @@ export async function criarPagamentoCartao({
       Type: "CreditCard",
       Provider: "Cielo",
       Amount: amount,
-      Installments: 1, // à vista, SEM parcelamento
-      Capture: true, // captura automática
+      Installments: 1,
+      Capture: captureImmediate, // false = authorize-only (hold funds)
       CreditCard: { PaymentToken: String(paymentToken), Brand: String(brand || "") },
     };
   }
@@ -174,6 +176,30 @@ export async function criarPagamentoCartao({
     returnCode: pay.ReturnCode,
     returnMessage: pay.ReturnMessage,
   };
+}
+
+// Captura uma autorização prévia (crédito authorize-only).
+export async function capturarCartao(paymentId, amountCentavos) {
+  const { create } = baseUrls();
+  const url = amountCentavos
+    ? `${create}/1/sales/${paymentId}/capture?amount=${Math.round(Number(amountCentavos))}`
+    : `${create}/1/sales/${paymentId}/capture`;
+  const { data, status } = await axios.put(url, null, {
+    headers: { ...headers(), RequestId: randomUUID() },
+    timeout: 30000,
+  });
+  return {
+    httpStatus: status,
+    status: data?.Status, // 2 = captured
+    returnCode: data?.ReturnCode,
+    returnMessage: data?.ReturnMessage,
+    raw: data,
+  };
+}
+
+// Cancela (void) uma autorização antes da captura.
+export async function cancelarAutorizacao(paymentId, amountCentavos) {
+  return devolverPix(paymentId, amountCentavos);
 }
 
 /* =========================================================

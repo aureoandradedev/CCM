@@ -1,9 +1,10 @@
 import { Router } from "express";
 
 import { ErroPedido, calcularFreteParaExibicao, consultarPedido, criarPedido } from "../lib/pedido.mjs";
-import { cobrarCartao, criarPix, estornar, statusPix, token3ds, tokenSop, webhook } from "../lib/pagamentos.mjs";
+import { cobrarCartao, criarPix, estornar, statusPix, token3ds, tokenSop, webhook, capturarCartaoAutorizado, cancelarCartaoAutorizado } from "../lib/pagamentos.mjs";
+import { prepareReorder, confirmReorder } from "../lib/reorder.mjs";
 import { limitConsulta, limitFrete, limitPagamento, limitPolling, limitToken } from "../lib/rate-limit.mjs";
-import { exigirAdmin, usuarioDoBearer } from "../lib/supabase.mjs";
+import { db, exigirAdmin, exigirLogin, usuarioDoBearer } from "../lib/supabase.mjs";
 
 export const pagamentos = Router();
 
@@ -83,6 +84,59 @@ pagamentos.get("/cartao/3ds-token", limitToken, async (_req, res) => {
   try {
     res.set("Cache-Control", "no-store, max-age=0");
     res.json(await token3ds());
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** Pacote A: retorna estado do ciclo de pagamento V2 (tentativas, deadline, cutoff). */
+pagamentos.get("/payment-state/:orderId", limitPolling, async (req, res) => {
+  try {
+    const { data, error } = await db().rpc("get_payment_attempt_state", { p_order_id: req.params.orderId });
+    if (error) return res.status(500).json({ ok: false, erro: error.message });
+    res.set("Cache-Control", "no-store");
+    res.json(data);
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** Pacote A: captura autorização de cartão (admin/compras). */
+pagamentos.post("/capture-card/:orderId", limitPagamento, exigirAdmin, async (req, res) => {
+  try {
+    res.json(await capturarCartaoAutorizado(req.params.orderId, req.usuario));
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** Pacote A: cancela (void) autorização de cartão (admin/compras). */
+pagamentos.post("/void-card/:orderId", limitPagamento, exigirAdmin, async (req, res) => {
+  try {
+    res.json(await cancelarCartaoAutorizado(req.params.orderId, String(req.body?.reason || "supply_failed"), req.usuario));
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** Pacote A: prepare reorder — returns items with original + current prices. */
+pagamentos.post("/prepare-reorder", limitConsulta, exigirLogin, async (req, res) => {
+  try {
+    const orderId = String(req.body?.orderId || "").trim();
+    if (!orderId) throw new ErroPedido(400, "orderId obrigatório.");
+    res.json(await prepareReorder(orderId, req.usuario.id));
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** Pacote A: confirm reorder — creates new order from cancelled one. */
+pagamentos.post("/confirm-reorder", limitPagamento, exigirLogin, async (req, res) => {
+  try {
+    const orderId = String(req.body?.orderId || "").trim();
+    if (!orderId) throw new ErroPedido(400, "orderId obrigatório.");
+    const paymentMethod = req.body?.paymentMethod || null;
+    res.json(await confirmReorder(orderId, req.usuario.id, paymentMethod));
   } catch (e) {
     responderErro(res, e);
   }

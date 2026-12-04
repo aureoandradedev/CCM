@@ -1,16 +1,20 @@
 /**
- * Supplier timeout calculation — dynamic T formula.
+ * Supplier timeout calculation — Pacote A (04/12/2026 spec).
  *
- * T_efetivo = min(T_config, minutos_ate_envio - pagamento - resposta_reserva)
- * T_efetivo = max(T_efetivo, T_minimum)
+ * NEW formula (decisions 3/4):
+ *   limite = envio - respReserva
+ *   if chegada + T <= limite → backup at chegada + T
+ *   if chegada + piso <= limite → backup at chegada + piso
+ *   else → no backup (only principal)
  *
- * When T_efetivo <= T_minimum → simultaneous winner+backup (both get requests).
+ * payment_estimate_minutes is NO LONGER subtracted from the formula.
+ * Payment has its own independent deadline (payment_deadline_at).
  *
  * Business hours are respected: timeout pauses outside supplier hours.
- * Uses supplier-calendar.ts helpers via addBusinessMinutes.
  */
 
 import { db } from "./supabase.mjs";
+import { addBusinessMinutes, businessMinutesUntilCutoff, computeLadderSchedule } from "./business-time.mjs";
 
 const BRAZIL_TZ = "America/Sao_Paulo";
 
@@ -20,13 +24,12 @@ function nowBR() {
 
 /**
  * Read timeout configs from ccm_configs.
- * @returns {Promise<{T_config: number, T_min: number, paymentEstimate: number, backupResponseEstimate: number}>}
+ * @returns {Promise<{T: number, piso: number, respReserva: number}>}
  */
 export async function getTimeoutConfigs() {
   const keys = [
     "supplier_response_timeout_minutes",
     "supplier_response_timeout_min_minutes",
-    "payment_estimate_minutes",
     "backup_response_estimate_minutes",
   ];
   const { data } = await db()
@@ -38,10 +41,9 @@ export async function getTimeoutConfigs() {
   const map = Object.fromEntries((data || []).map((r) => [r.key, Number(JSON.parse(JSON.stringify(r.value)))]));
 
   return {
-    T_config: map.supplier_response_timeout_minutes ?? 45,
-    T_min: map.supplier_response_timeout_min_minutes ?? 10,
-    paymentEstimate: map.payment_estimate_minutes ?? 30,
-    backupResponseEstimate: map.backup_response_estimate_minutes ?? 20,
+    T: map.supplier_response_timeout_minutes ?? 50,
+    piso: map.supplier_response_timeout_min_minutes ?? 20,
+    respReserva: map.backup_response_estimate_minutes ?? 20,
   };
 }
 
@@ -63,51 +65,59 @@ export async function getBackupCostThreshold() {
 /**
  * Calculate effective timeout T for a supplier request.
  *
- * Dynamic formula:
- *   minutesUntilCutoff = time between now and supplier's cutoff
- *   T_dynamic = minutesUntilCutoff - paymentEstimate - backupResponseEstimate
- *   T_efetivo = min(T_config, T_dynamic)
- *   T_efetivo = max(T_efetivo, T_min)
+ * Pacote A formula (decisions 3/4):
+ *   limite = minutesUntilCutoff - respReserva (reserve needs this much time)
+ *   if limite >= T → T_efetivo = T (full timeout)
+ *   if limite >= piso → T_efetivo = piso (compressed, backup still gets respReserva)
+ *   else → no backup; T_efetivo = max available, up to T
+ *
+ * When flag V2 is OFF, legacy behavior: same function, old config values.
  *
  * @param {object} opts
- * @param {number} opts.T_config - configured timeout in minutes
- * @param {number} opts.T_min - minimum timeout in minutes
- * @param {number} opts.paymentEstimate - estimated payment time in minutes
- * @param {number} opts.backupResponseEstimate - estimated backup response time in minutes
- * @param {number|null} opts.minutesUntilCutoff - minutes until supplier cutoff (null = use T_config)
- * @returns {{T_efetivo: number, simultaneous: boolean, reason: string}}
+ * @param {number} opts.T - configured timeout in minutes (50)
+ * @param {number} opts.piso - minimum timeout in minutes (20)
+ * @param {number} opts.respReserva - backup response time needed (20)
+ * @param {number|null} opts.minutesUntilCutoff - business minutes until supplier cutoff
+ * @returns {{T_efetivo: number, backupAt: number|null, simultaneous: boolean, reason: string}}
  */
 export function calculateEffectiveTimeout({
-  T_config,
-  T_min,
-  paymentEstimate,
-  backupResponseEstimate,
+  T,
+  piso,
+  respReserva,
   minutesUntilCutoff,
 }) {
-  let T_efetivo;
-  let reason;
-
   if (minutesUntilCutoff == null || minutesUntilCutoff <= 0) {
-    T_efetivo = T_config;
-    reason = "cutoff_unknown_using_config";
-  } else {
-    const T_dynamic = minutesUntilCutoff - paymentEstimate - backupResponseEstimate;
-    T_efetivo = Math.min(T_config, T_dynamic);
-    reason = T_dynamic < T_config ? "cutoff_constrained" : "config_used";
+    return {
+      T_efetivo: T,
+      backupAt: T,
+      simultaneous: false,
+      reason: "cutoff_unknown_using_config",
+    };
   }
 
-  T_efetivo = Math.max(T_efetivo, T_min);
+  const limite = minutesUntilCutoff - respReserva;
 
-  const simultaneous = T_efetivo <= T_min;
-  if (simultaneous) {
-    reason = "simultaneous_t_lte_tmin";
+  if (limite >= T) {
+    return { T_efetivo: T, backupAt: T, simultaneous: false, reason: "full_timeout" };
   }
 
-  return { T_efetivo, simultaneous, reason };
+  if (limite >= piso) {
+    return { T_efetivo: limite, backupAt: limite, simultaneous: false, reason: "compressed_to_fit" };
+  }
+
+  // Not enough time for backup to respond meaningfully
+  // Principal gets whatever time is available
+  const available = Math.max(minutesUntilCutoff, piso);
+  return {
+    T_efetivo: Math.min(available, T),
+    backupAt: null,
+    simultaneous: false,
+    reason: "no_backup_time",
+  };
 }
 
 /**
- * Compute expires_at from now + T_efetivo minutes.
+ * Compute expires_at from now + T_efetivo minutes (wall-clock fallback).
  * @param {number} T_efetivo - minutes
  * @returns {string} ISO timestamp
  */
@@ -117,21 +127,118 @@ export function computeExpiresAt(T_efetivo) {
 }
 
 /**
+ * Compute expires_at using business time (Pacote A: business calendar).
+ * Falls back to wall-clock if no business hours configured.
+ *
+ * @param {number} T_efetivo - business minutes
+ * @param {object|null} businessHours - supplier business_hours map
+ * @param {string[]} holidays
+ * @returns {string} ISO timestamp
+ */
+export function computeExpiresAtBusiness(T_efetivo, businessHours = null, holidays = []) {
+  const now = new Date();
+  return addBusinessMinutes(now, T_efetivo, businessHours, holidays).toISOString();
+}
+
+/**
+ * Pre-compute ladder step fire-at timestamps in business time.
+ *
+ * @param {Date} sentAt
+ * @param {number} T_efetivo - total business minutes for the timeout
+ * @param {object|null} businessHours
+ * @param {string[]} holidays
+ * @returns {Array<{step_minutes: number, fire_at: string}>}
+ */
+export function computeLadderSteps(sentAt, T_efetivo, businessHours = null, holidays = []) {
+  const defaultSteps = [0, 10, 20, 30, 40];
+  const validSteps = defaultSteps.filter((s) => s < T_efetivo);
+  return computeLadderSchedule(sentAt, validSteps, businessHours, holidays);
+}
+
+/**
+ * Fetch supplier's business hours and holidays.
+ *
+ * @param {string} supplierId
+ * @returns {Promise<{businessHours: object|null, holidays: string[], cutoffTime: string|null}>}
+ */
+export async function getSupplierCalendar(supplierId) {
+  const [termsResult, holidaysResult] = await Promise.all([
+    db()
+      .from("supplier_commercial_terms")
+      .select("cutoff_time, business_hours")
+      .eq("supplier_id", supplierId)
+      .eq("active", true)
+      .maybeSingle(),
+    db()
+      .from("holiday_calendars")
+      .select("holiday_date")
+      .gte("holiday_date", new Date().toISOString().slice(0, 10))
+      .order("holiday_date", { ascending: true })
+      .limit(365),
+  ]);
+
+  const terms = termsResult?.data;
+  const holidays = (holidaysResult?.data || []).map((h) => h.holiday_date);
+
+  return {
+    businessHours: terms?.business_hours || null,
+    holidays,
+    cutoffTime: terms?.cutoff_time || null,
+  };
+}
+
+/**
  * Calculate minutes between now and a supplier's next cutoff time.
- * Uses the supplier's cutoff_time or business_hours from ccm_configs or supplier_commercial_terms.
+ * Looks ahead up to 15 days (handles next-day orders, weekends, holidays).
  *
  * @param {string|null} cutoffTime - HH:MM format or null
+ * @param {object} [opts] - optional config
+ * @param {object} [opts.businessHours] - supplier business_hours map
+ * @param {string[]} [opts.holidays] - holiday date strings (YYYY-MM-DD)
+ * @param {boolean} [opts.useBusinessTime] - if true, returns business minutes (not wall-clock)
  * @returns {number|null} minutes until cutoff, or null if unknown
  */
-export function minutesUntilCutoff(cutoffTime) {
+export function minutesUntilCutoff(cutoffTime, opts = {}) {
   if (!cutoffTime || typeof cutoffTime !== "string") return null;
-  const [h, m] = cutoffTime.split(":").map(Number);
-  if (isNaN(h) || isNaN(m)) return null;
+  if (!/^\d{1,2}:\d{2}$/.test(cutoffTime.trim())) return null;
+  const [h, m] = cutoffTime.trim().split(":").map(Number);
+  if (h > 23 || m > 59) return null;
+
+  if (opts.useBusinessTime) {
+    return businessMinutesUntilCutoff(
+      cutoffTime,
+      opts.businessHours || null,
+      opts.holidays || [],
+    );
+  }
 
   const now = nowBR();
-  const cutoffDate = new Date(now);
-  cutoffDate.setHours(h, m, 0, 0);
+  const bh = opts.businessHours;
+  const holidays = new Set(opts.holidays || []);
 
-  const diff = (cutoffDate.getTime() - now.getTime()) / (1000 * 60);
-  return diff > 0 ? Math.floor(diff) : null;
+  for (let dayOffset = 0; dayOffset < 15; dayOffset++) {
+    const candidate = new Date(now);
+    candidate.setDate(candidate.getDate() + dayOffset);
+
+    const dateStr = candidate.toISOString().slice(0, 10);
+    if (holidays.has(dateStr)) continue;
+
+    const jsDay = candidate.getDay();
+    const isoDay = jsDay === 0 ? 7 : jsDay;
+
+    if (bh && typeof bh === "object" && Object.keys(bh).length > 0) {
+      const dayHours = bh[String(isoDay)];
+      if (!dayHours || !dayHours.close) continue;
+    }
+
+    const cutoffDate = new Date(candidate);
+    cutoffDate.setHours(h, m, 0, 0);
+
+    if (dayOffset === 0 && cutoffDate <= now) continue;
+
+    const diff = (cutoffDate.getTime() - now.getTime()) / (1000 * 60);
+    return Math.floor(diff);
+  }
+
+  return null;
 }
