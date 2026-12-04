@@ -26,13 +26,26 @@
 BEGIN;
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- 1. DROP the ambiguous (uuid) overload from 0092
+-- 1. Extend released_stock_queue status CHECK to include 'reclaimed'
+--    Used when a late payment rescues a queue_reserved reservation back to sold.
+--    We UPDATE to 'reclaimed' instead of DELETE to preserve audit history
+--    (released_stock_offers.queue_id has ON DELETE CASCADE).
+-- ═══════════════════════════════════════════════════════════════════════════
+
+ALTER TABLE public.released_stock_queue
+  DROP CONSTRAINT IF EXISTS released_stock_queue_status_check;
+ALTER TABLE public.released_stock_queue
+  ADD CONSTRAINT released_stock_queue_status_check
+  CHECK (status IN ('pending', 'processing', 'completed', 'exhausted', 'reclaimed'));
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- 2. DROP the ambiguous (uuid) overload from 0092
 -- ═══════════════════════════════════════════════════════════════════════════
 
 DROP FUNCTION IF EXISTS public.confirm_ccm_stock_sale(uuid);
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- 2. CREATE OR REPLACE the canonical (uuid, timestamptz) overload
+-- 3. CREATE OR REPLACE the canonical (uuid, timestamptz) overload
 --    Merges 0065 (rescue + movements + idempotency) with 0092 (queue race)
 -- ═══════════════════════════════════════════════════════════════════════════
 
@@ -196,7 +209,8 @@ BEGIN
           v_cancelled_offers := v_cancelled_offers + 1;
         END LOOP;
 
-        DELETE FROM released_stock_queue
+        UPDATE released_stock_queue
+        SET status = 'reclaimed', qty_remaining = 0, updated_at = v_now
         WHERE source_reservation_id = rec.id;
 
         v_queue_reclaimed := v_queue_reclaimed + 1;
@@ -269,7 +283,7 @@ END;
 $$;
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- 3. Permissions: REVOKE from public/anon/authenticated, GRANT to service_role
+-- 4. Permissions: REVOKE from public/anon/authenticated, GRANT to service_role
 --    The (uuid) overload permissions are moot after DROP.
 --    The (uuid, timestamptz) overload from 0065 had no explicit REVOKE/GRANT,
 --    so we set them correctly now.
