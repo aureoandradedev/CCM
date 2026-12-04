@@ -8,6 +8,11 @@
 --   (1) ATOMIC transition: payment_lock → queue_reserved (Correção 1)
 --       No unit passes through publicly-available state before queue processing
 --   (2) FIFO by orders.created_at: who placed the product first gets offered first
+--       DEPENDENCY: order_items.qty is immutable after INSERT today, so
+--       orders.created_at is a valid FIFO key. If a future feature allows
+--       the customer to ADD items or INCREASE qty after order creation,
+--       the FIFO key must use the timestamp of the actual qty increment,
+--       NOT inherit orders.created_at. Do not implement preemptively.
 --   (3) 3-min offer window, 3-min adjustment window (configurable)
 --   (4) Payment wins race vs queue adjustment (Correção 1 / Fase 9)
 --   (5) payment_cycle_id preserves old attempts (Correção 2)
