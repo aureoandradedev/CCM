@@ -386,7 +386,7 @@ export async function adminOrderCounts(): Promise<Record<string, number>> {
 export async function adminGetOrder(code: string): Promise<{ order: OrderRow; items: OrderItemRow[]; events: OrderEvent[]; shipments: OrderShipmentRow[]; occurrences: ShipmentOccurrenceRow[]; fiscalDocs: FiscalDocumentRow[]; resultLock: OrderResultLockRow | null; freightAllocations: OrderFreightAllocationRow[] } | null> {
   if (!configured()) return null;
   const sb = await createClient();
-  const { data: order } = await sb.from("orders").select(ORDER_COLUMNS).eq("code", code.toUpperCase()).maybeSingle();
+  const { data: order } = await sb.from("orders").select(ORDER_COLUMNS).eq("code", code).maybeSingle();
   if (!order) return null;
   const [{ data: items }, { data: events }, { data: shipments }, { data: fiscalDocs }, { data: resultLock }, { data: freightAllocs }] = await Promise.all([
     sb.from("order_items").select("*").eq("order_id", order.id).order("name"),

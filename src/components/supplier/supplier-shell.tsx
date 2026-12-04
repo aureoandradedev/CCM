@@ -25,7 +25,7 @@ export function SupplierShell({ supplierName, children }: SupplierShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-gray-50">
+    <div className="admin-root flex min-h-dvh flex-col bg-gray-50">
       <header className="sticky top-0 z-30 bg-brand-navy text-white shadow-md">
         <div className="mx-auto flex h-14 max-w-4xl items-center gap-3 px-4 lg:px-6">
           <div className="flex items-center gap-2.5">

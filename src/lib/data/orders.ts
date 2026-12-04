@@ -42,7 +42,7 @@ export async function getMyOrders(limit = 50): Promise<OrderRow[]> {
 export async function getOrderByCode(code: string): Promise<{ order: OrderRow; items: OrderItemRow[]; shipments: OrderShipmentRow[] } | null> {
   if (!isSupabaseConfigured()) return null;
   const supabase = await createClient();
-  const { data: order } = await supabase.from("orders").select(CUSTOMER_ORDER_COLUMNS).eq("code", code.toUpperCase()).maybeSingle();
+  const { data: order } = await supabase.from("orders").select(CUSTOMER_ORDER_COLUMNS).eq("code", code).maybeSingle();
   if (!order) return null;
   const [{ data: items }, { data: shipments }] = await Promise.all([
     supabase.from("order_items").select(CUSTOMER_ITEM_COLUMNS).eq("order_id", order.id).order("name"),
