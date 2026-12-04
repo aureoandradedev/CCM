@@ -5,6 +5,7 @@ import { ErroPedido } from "../lib/pedido.mjs";
 import { capturarCartaoAutorizado, cancelarCartaoAutorizado } from "../lib/pagamentos.mjs";
 import { processReconciliationOutbox } from "../lib/reconciliation.mjs";
 import { processNonpaymentCleanupOutbox } from "../lib/nonpayment-cleanup.mjs";
+import { processQueueAdjustmentOutbox, respondToQueueOffer } from "../lib/released-stock-queue.mjs";
 import { db, exigirLogin, exigirAdmin } from "../lib/supabase.mjs";
 import { runResultProtection } from "../lib/ccm-economic-protection.mjs";
 
@@ -156,6 +157,35 @@ outbox.post("/process-nonpayment-cleanup", async (req, res) => {
 outbox.post("/process-reconciliation", async (req, res) => {
   try {
     const result = await processReconciliationOutbox();
+    res.json(result);
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** POST /api/outbox/process-queue-adjustment — process released stock queue adjustments */
+outbox.post("/process-queue-adjustment", async (req, res) => {
+  try {
+    const result = await processQueueAdjustmentOutbox();
+    res.json(result);
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** POST /api/outbox/respond-queue-offer — customer responds to a queue stock offer */
+outbox.post("/respond-queue-offer", exigirLogin, async (req, res) => {
+  try {
+    const { offerId, response, acceptedQty } = req.body || {};
+    if (!offerId) throw new ErroPedido(400, "offerId obrigatório.");
+    if (!["accept", "decline"].includes(response)) {
+      throw new ErroPedido(400, "response deve ser 'accept' ou 'decline'.");
+    }
+    const result = await respondToQueueOffer(
+      null, offerId, response,
+      acceptedQty != null ? Number(acceptedQty) : null
+    );
+    if (!result?.ok) throw new ErroPedido(422, result?.error || "Falha ao responder oferta.");
     res.json(result);
   } catch (e) {
     responderErro(res, e);

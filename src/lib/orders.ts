@@ -123,6 +123,7 @@ export interface OrderItemRow {
   removal_reason?: string | null;
   fulfillment_status?: FulfillmentStatus | null;
   residual_qty?: number | null;
+  queue_failed_rounds?: number;
 }
 
 export type ShipmentStatus =
@@ -186,6 +187,41 @@ export interface CcmItemDisplay {
   customerLabel?: string | null;
 }
 
+// ─── Queue offer types (Pacote B) ────────────────────────────────────────
+
+export type QueueOfferStatus =
+  | "pending"
+  | "accepted"
+  | "declined"
+  | "expired"
+  | "adjustment_in_progress"
+  | "completed"
+  | "cancelled";
+
+export interface QueueOfferRow {
+  id: string;
+  queue_id: string;
+  order_id: string;
+  order_item_id: string;
+  qty_offered: number;
+  qty_accepted: number | null;
+  status: QueueOfferStatus;
+  offer_expires_at: string;
+  adjustment_expires_at: string | null;
+  payment_cycle_id: string | null;
+  created_at: string;
+}
+
+export const QUEUE_OFFER_STATUS: Record<QueueOfferStatus, { label: string; tone: string }> = {
+  pending: { label: "Oferta pendente", tone: "orange" },
+  accepted: { label: "Aceita — ajustando", tone: "blue" },
+  declined: { label: "Recusada", tone: "slate" },
+  expired: { label: "Expirada", tone: "red" },
+  adjustment_in_progress: { label: "Ajuste em andamento", tone: "blue" },
+  completed: { label: "Concluída", tone: "green" },
+  cancelled: { label: "Cancelada", tone: "slate" },
+};
+
 export const ORDER_COLUMNS =
   "id, code, created_at, order_status, payment_status, payment_method, total_centavos, subtotal_centavos, discount_centavos, freight_centavos, wholesale_savings_centavos, items_count, delivery_method, customer, address, pricing_version, paid_at, notes, cash_pending, refund_status, revenue_excluded, revenue_excluded_reason, payment_provider, cielo_payment_id, pix_expires_at, supplier_ids, origin, customer_acceptance_required, customer_accepted_at, address_id, discount_commercial_centavos, discount_credit_centavos, result_locked_at, result_lock_id";
 
@@ -215,4 +251,5 @@ export const INTERNAL_ITEM_FIELDS = [
   "confirmed_at",
   "fulfillment_status",
   "residual_qty",
+  "queue_failed_rounds",
 ] as const;
