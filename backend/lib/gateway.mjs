@@ -37,11 +37,11 @@ export const gateway = {
   async consultar(paymentId) {
     if (ehMock()) {
       const m = mockPagamentos.get(paymentId);
-      if (!m) return { status: 0 };
+      if (!m) return { status: 0, amount: null, capturedAmount: null, voidedAmount: null };
       if (m.tipo === "pix" && m.status === 12 && Date.now() - m.criadoEm >= config.pagamentoMockPagoAposSeg * 1000) m.status = 2;
-      return { status: m.status };
+      return { status: m.status, amount: m.amount, capturedAmount: m.status === 2 ? m.amount : null, voidedAmount: m.voidedAmount ?? null };
     }
-    return cielo.consultarPix(paymentId);
+    return cielo.consultarPagamento(paymentId);
   },
 
   async criarPagamentoCartao(args) {

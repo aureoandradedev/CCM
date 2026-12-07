@@ -96,6 +96,7 @@ export interface OrderRow {
   discount_credit_centavos?: number;
   result_locked_at?: string | null;
   result_lock_id?: string | null;
+  card_captured_amount_centavos?: number | null;
 }
 
 export type FulfillmentStatus = 'aguardando_fornecedor' | 'atendido' | 'complemento_pendente' | 'removido';
@@ -124,6 +125,33 @@ export interface OrderItemRow {
   fulfillment_status?: FulfillmentStatus | null;
   residual_qty?: number | null;
   queue_failed_rounds?: number;
+}
+
+export type RefundStatus = 'requested' | 'processing' | 'completed' | 'failed' | 'uncertain' | 'reconciled';
+
+export interface RefundRow {
+  id: string;
+  order_id: string;
+  payment_attempt_id: string | null;
+  provider_payment_id: string | null;
+  seq: number;
+  source_type: 'supplier_reduction' | 'manual' | 'overpayment' | 'partial_capture_excess';
+  source_id: string | null;
+  source_idempotency_key: string;
+  amount_centavos: number;
+  status: RefundStatus;
+  requested_at: string;
+  processing_at: string | null;
+  completed_at: string | null;
+  failed_at: string | null;
+  uncertain_at: string | null;
+  reconciled_at: string | null;
+  provider_refund_id: string | null;
+  provider_voided_before_centavos: number | null;
+  provider_expected_after_centavos: number | null;
+  error_detail: string | null;
+  reconciliation_data: Record<string, unknown> | null;
+  notes: string | null;
 }
 
 export type ShipmentStatus =

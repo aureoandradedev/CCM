@@ -82,7 +82,7 @@ async function completeAttemptV2(attemptId, result, providerPaymentId, providerS
 const CAMPOS_CARTAO_PROIBIDOS = ["cardNumber", "cardnumber", "number", "pan", "cvv", "cvc", "securityCode", "expiration", "expiry", "holder", "cardHolder"];
 
 const ORDER_COLS =
-  "id, code, customer, payment_method, payment_status, payment_provider, order_status, total_centavos, pricing_version, cielo_payment_id, txid, pix_qr_code, pix_expires_at, payment_lock, refund_status, card_amount_centavos, paid_at, refund_request_id";
+  "id, code, customer, payment_method, payment_status, payment_provider, order_status, total_centavos, pricing_version, cielo_payment_id, txid, pix_qr_code, pix_expires_at, payment_lock, refund_status, card_amount_centavos, card_captured_amount_centavos, paid_at, refund_request_id";
 
 async function carregarPedido(orderId) {
   const { data, error } = await db().from("orders").select(ORDER_COLS).eq("id", orderId).maybeSingle();
@@ -167,6 +167,16 @@ export async function confirmarPedidoPago(orderId, extras = {}, actor = { kind: 
     await confirmCcmStockSale(orderId);
   } catch (e) {
     console.error("[ccm-sale] confirm failed:", orderId, e?.message ?? e);
+  }
+
+  // Pacote C: record payment fee on the payment_attempt that just succeeded
+  try {
+    const v2On = await isPaymentCycleV2();
+    if (v2On) {
+      await db().rpc("record_payment_fee_on_latest_attempt", { p_order_id: orderId });
+    }
+  } catch (e) {
+    console.error("[payment-fee] record fee failed:", orderId, e?.message ?? e);
   }
 
   // Bloco 3: mark reserved credit as used (audit-only, no balance change)
@@ -500,11 +510,22 @@ export async function capturarCartaoAutorizado(orderId, actor = null) {
   if (order.payment_status !== "autorizado") throw new ErroPedido(409, "Pedido não está autorizado para captura.");
   if (!order.cielo_payment_id) throw new ErroPedido(422, "Pedido sem PaymentId de autorização.");
 
-  const amount = Number(order.card_amount_centavos || order.total_centavos);
+  // Pacote C: compute final_customer_payable for partial capture
+  let captureAmount;
+  try {
+    const { data: payable } = await db().rpc("compute_final_customer_payable", { p_order_id: orderId });
+    captureAmount = payable ? Number(payable) : null;
+  } catch (e) {
+    console.warn("[capture] compute_final_customer_payable failed, falling back:", e?.message);
+    captureAmount = null;
+  }
+  if (!captureAmount || captureAmount <= 0) {
+    captureAmount = Number(order.card_amount_centavos || order.total_centavos);
+  }
 
   let result;
   try {
-    result = await gateway.capturarCartao(order.cielo_payment_id, amount);
+    result = await gateway.capturarCartao(order.cielo_payment_id, captureAmount);
   } catch (e) {
     console.error("[capture] gateway error:", e?.response?.data || e.message);
     throw new ErroPedido(502, "Falha ao capturar o pagamento na operadora.", { error: e.message });
@@ -515,9 +536,10 @@ export async function capturarCartaoAutorizado(orderId, actor = null) {
     throw new ErroPedido(502, "Captura não confirmada pela operadora.", { status: result.status, returnCode: result.returnCode });
   }
 
-  // Mark as captured in DB
+  // Mark as captured in DB (Pacote C: new signature with p_captured_amount)
   const { data: rpcResult, error } = await db().rpc("capture_card_payment", {
     p_order_id: orderId,
+    p_captured_amount: captureAmount,
     p_actor_id: actor?.id || null,
   });
   if (error) throw new ErroPedido(500, error.message);
@@ -533,12 +555,22 @@ export async function capturarCartaoAutorizado(orderId, actor = null) {
     console.error("[capture] payment_attempt update:", e?.message);
   }
 
+  // Pacote C: record payment fee on the attempt
+  try {
+    const v2On = await isPaymentCycleV2();
+    if (v2On) {
+      await db().rpc("record_payment_fee_on_latest_attempt", { p_order_id: orderId });
+    }
+  } catch (e) {
+    console.error("[payment-fee] record fee on capture:", orderId, e?.message ?? e);
+  }
+
   // Bloco 3: mark reserved credit as used
   try { await useOrderCredit(orderId); } catch (e) {
     console.error("[economic-protection] use credit on capture:", orderId, e?.message ?? e);
   }
 
-  return { ok: true, orderId, status: "pago", captured: true };
+  return { ok: true, orderId, status: "pago", captured: true, capturedAmount: captureAmount };
 }
 
 export async function cancelarCartaoAutorizado(orderId, reason = "supply_failed", actor = null) {
@@ -594,9 +626,13 @@ export async function token3ds() {
   return { ok: true, ...t };
 }
 
-/* =============================== ESTORNO (admin) =============================== */
-export async function estornar(orderId, admin) {
-  if (!orderId) throw new ErroPedido(400, "orderId obrigatório.");
+/* =============================== ESTORNO (admin/auto) =============================== */
+
+/**
+ * Legacy full-refund via orders.refund_status (admin-only, card-only).
+ * Kept for backward compatibility when Pacote C flag is OFF.
+ */
+async function estornarLegacy(orderId, admin) {
   const order = await carregarPedido(orderId);
   if (!order) throw new ErroPedido(404, "Pedido não encontrado.");
   if (order.refund_status === "estornado") return { ok: true, refundStatus: "estornado", msg: "Já estornado." };
@@ -609,7 +645,6 @@ export async function estornar(orderId, admin) {
   if (!(amount > 0)) throw new ErroPedido(422, "Valor inválido para estorno.");
 
   const refundRequestId = randomUUID();
-  // claim transacional: só quem trocar de null/falhou para processando segue
   const { data: claim } = await db()
     .from("orders")
     .update({ refund_status: "processando", refund_request_id: refundRequestId })
@@ -648,4 +683,190 @@ export async function estornar(orderId, admin) {
 
   if (refundStatus !== "estornado") throw new ErroPedido(502, refundStatus === "falhou" ? "A operadora recusou o estorno." : "Resultado do estorno incerto. Confira no painel da Cielo.", { refundStatus });
   return { ok: true, refundStatus };
+}
+
+/**
+ * Pacote C: execute a single refund (from the refunds table) via gateway.
+ * Called by outbox processor for each claimed refund row.
+ */
+export async function executeRefund(refundId) {
+  if (!refundId) throw new ErroPedido(400, "refundId obrigatório.");
+
+  const { data: refundRow } = await db()
+    .from("refunds")
+    .select("id, order_id, provider_payment_id, amount_centavos, status, seq")
+    .eq("id", refundId)
+    .single();
+  if (!refundRow) throw new ErroPedido(404, "Refund row not found.");
+  if (refundRow.status !== "requested") {
+    return { ok: refundRow.status === "completed", refundId, status: refundRow.status, msg: "Already processed." };
+  }
+
+  // Get current VoidedAmount from provider for baseline tracking
+  let baselineVoided = null;
+  try {
+    const consultation = await gateway.consultar(refundRow.provider_payment_id);
+    baselineVoided = consultation.voidedAmount ?? 0;
+  } catch (e) {
+    console.warn("[refund] baseline consultation failed:", e?.message);
+  }
+
+  // Transition requested → processing (records baseline, enforces partial unique index)
+  const { data: procResult, error: procErr } = await db().rpc("mark_refund_processing", {
+    p_refund_id: refundId,
+    p_provider_voided_before: baselineVoided,
+  });
+  if (procErr) throw new ErroPedido(500, procErr.message);
+  if (!procResult?.ok) {
+    if (procResult?.error === "invalid_transition") {
+      return { ok: false, refundId, status: "skip", msg: "Refund already in progress." };
+    }
+    throw new ErroPedido(409, procResult?.error || "Cannot start refund processing.");
+  }
+
+  // Execute the void/refund at the gateway
+  let providerResult = {};
+  let finalStatus = "uncertain";
+  try {
+    const r = await gateway.devolver(refundRow.provider_payment_id, refundRow.amount_centavos, { requestId: randomUUID() });
+    providerResult = { status: r.status, returnCode: r.returnCode, returnMessage: r.returnMessage };
+    if (Number(r.status) === 10 || Number(r.status) === 11) finalStatus = "completed";
+    else if (Number(r.status) === 2 || Number(r.status) === 3) finalStatus = "failed";
+  } catch (e) {
+    try {
+      const c = await gateway.consultar(refundRow.provider_payment_id);
+      providerResult = { reconsulta: c.status, erro: e.message, voidedAmount: c.voidedAmount };
+      if (Number(c.status) === 10 || Number(c.status) === 11) finalStatus = "completed";
+      else if (Number(c.status) === 2) finalStatus = "failed";
+    } catch (e2) {
+      providerResult = { erro: e.message, erroReconsulta: e2.message };
+    }
+  }
+
+  if (finalStatus === "completed") {
+    const { error } = await db().rpc("mark_refund_completed", {
+      p_refund_id: refundId,
+      p_provider_refund_id: null,
+      p_provider_data: providerResult,
+    });
+    if (error) console.error("[refund] mark_refund_completed error:", error.message);
+  } else if (finalStatus === "failed") {
+    const { error } = await db().rpc("mark_refund_failed", {
+      p_refund_id: refundId,
+      p_error: providerResult.returnMessage || providerResult.erro || "Gateway rejected refund",
+    });
+    if (error) console.error("[refund] mark_refund_failed error:", error.message);
+  } else {
+    // uncertain: mark and let reconciliation pick it up
+    const { error } = await db().rpc("mark_refund_uncertain", {
+      p_refund_id: refundId,
+      p_reason: "Gateway response ambiguous: " + JSON.stringify(providerResult).slice(0, 200),
+    });
+    if (error) console.error("[refund] mark_refund_uncertain error:", error.message);
+  }
+
+  await registrarEvento(refundRow.order_id, finalStatus === "completed" ? "refund-completed" : "refund-attempt",
+    { refundId, amount: refundRow.amount_centavos, seq: refundRow.seq, ...providerResult },
+    { kind: "system" });
+
+  return { ok: finalStatus === "completed", refundId, status: finalStatus, ...providerResult };
+}
+
+/**
+ * Public estornar: routes to legacy or Pacote C depending on flag.
+ */
+export async function estornar(orderId, admin) {
+  if (!orderId) throw new ErroPedido(400, "orderId obrigatório.");
+
+  // Check if Pacote C refunds table is active
+  let usePacoteC = false;
+  try {
+    const { data } = await db().rpc("is_ccm_payment_cycle_v2_enabled");
+    usePacoteC = data === true;
+  } catch { /* flag OFF or missing = legacy */ }
+
+  if (!usePacoteC) return estornarLegacy(orderId, admin);
+
+  // Pacote C: admin-initiated refund creates obligation via auto_detect or manual claim
+  const order = await carregarPedido(orderId);
+  if (!order) throw new ErroPedido(404, "Pedido não encontrado.");
+  if (order.payment_status !== "pago" && order.payment_status !== "autorizado") {
+    throw new ErroPedido(422, "Só é possível estornar pedido pago ou autorizado.");
+  }
+  if (!order.cielo_payment_id) throw new ErroPedido(422, "Pedido sem PaymentId.");
+
+  // Try auto-detect first (uses compute_refund_due)
+  const { data: detectResult, error: detectErr } = await db().rpc("auto_detect_refund_due", { p_order_id: orderId });
+  if (detectErr) throw new ErroPedido(500, detectErr.message);
+
+  if (detectResult?.refund_due > 0 && detectResult?.action === "claimed") {
+    const claimResult = detectResult.claim_result;
+    await registrarEvento(orderId, "refund-obligation-created",
+      { refundId: claimResult?.refund_id, amount: detectResult.refund_due, source: "admin" },
+      { kind: "admin", id: admin?.id });
+    return { ok: true, refundId: claimResult?.refund_id, amount: detectResult.refund_due, status: "requested" };
+  }
+
+  // No auto-detected refund due — try manual full refund
+  const effectivelyPaid = order.card_captured_amount_centavos || order.total_centavos;
+  if (!effectivelyPaid || effectivelyPaid <= 0) {
+    return { ok: true, refundStatus: "no_refund_due", msg: "Sem valor a estornar." };
+  }
+
+  const { data: claimResult, error: claimErr } = await db().rpc("claim_refund", {
+    p_order_id: orderId,
+    p_amount_centavos: effectivelyPaid,
+    p_source_type: "manual",
+    p_source_id: admin?.id || null,
+    p_source_idempotency_key: `${orderId}:manual:${admin?.id || "system"}:${Date.now()}`,
+  });
+  if (claimErr) throw new ErroPedido(500, claimErr.message);
+  if (!claimResult?.ok) {
+    if (claimResult?.idempotent) return { ok: true, refundId: claimResult.refund_id, status: "already_requested" };
+    throw new ErroPedido(409, claimResult?.error || "Falha ao criar obrigação de estorno.");
+  }
+
+  await registrarEvento(orderId, "refund-obligation-created",
+    { refundId: claimResult.refund_id, amount: effectivelyPaid, source: "admin" },
+    { kind: "admin", id: admin?.id });
+
+  return { ok: true, refundId: claimResult.refund_id, amount: effectivelyPaid, status: "requested" };
+}
+
+/**
+ * Pacote C: reconcile an uncertain refund by checking VoidedAmount at the provider.
+ * Called by outbox processor for refund_reconciliation_required events.
+ */
+export async function reconcileRefund(refundId) {
+  if (!refundId) throw new ErroPedido(400, "refundId obrigatório.");
+
+  const { data: refundRow } = await db()
+    .from("refunds")
+    .select("id, order_id, provider_payment_id, amount_centavos, status, provider_expected_after_centavos")
+    .eq("id", refundId)
+    .single();
+  if (!refundRow) throw new ErroPedido(404, "Refund row not found.");
+  if (!["uncertain", "processing"].includes(refundRow.status)) {
+    return { ok: true, refundId, status: refundRow.status, msg: "Not in reconcilable state." };
+  }
+
+  let actualVoided = null;
+  let providerData = {};
+  try {
+    const c = await gateway.consultar(refundRow.provider_payment_id);
+    actualVoided = c.voidedAmount ?? 0;
+    providerData = { status: c.status, amount: c.amount, capturedAmount: c.capturedAmount, voidedAmount: c.voidedAmount };
+  } catch (e) {
+    console.error("[reconcile] consultation failed:", e?.message);
+    throw new ErroPedido(502, "Falha ao consultar o pagamento para reconciliação.", { error: e.message });
+  }
+
+  const { data: result, error } = await db().rpc("reconcile_refund", {
+    p_refund_id: refundId,
+    p_actual_voided_amount: actualVoided,
+    p_provider_data: providerData,
+  });
+  if (error) throw new ErroPedido(500, error.message);
+
+  return { ok: true, refundId, ...result };
 }

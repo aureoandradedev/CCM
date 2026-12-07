@@ -2,7 +2,7 @@ import { Router } from "express";
 import { createHash } from "node:crypto";
 
 import { ErroPedido } from "../lib/pedido.mjs";
-import { capturarCartaoAutorizado, cancelarCartaoAutorizado } from "../lib/pagamentos.mjs";
+import { capturarCartaoAutorizado, cancelarCartaoAutorizado, executeRefund, reconcileRefund } from "../lib/pagamentos.mjs";
 import { processReconciliationOutbox } from "../lib/reconciliation.mjs";
 import { processNonpaymentCleanupOutbox } from "../lib/nonpayment-cleanup.mjs";
 import { processQueueAdjustmentOutbox, respondToQueueOffer } from "../lib/released-stock-queue.mjs";
@@ -235,6 +235,60 @@ outbox.get("/queue-offers/:orderId", exigirLogin, async (req, res) => {
       .order("created_at", { ascending: false });
     if (error) throw new ErroPedido(500, error.message);
     res.json({ ok: true, offers: data || [] });
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** POST /api/outbox/process-refund-requested — process pending refunds from outbox */
+outbox.post("/process-refund-requested", async (req, res) => {
+  try {
+    const { data: pending, error } = await db()
+      .from("refunds")
+      .select("id")
+      .eq("status", "requested")
+      .order("created_at", { ascending: true })
+      .limit(10);
+    if (error) throw new ErroPedido(500, error.message);
+    if (!pending?.length) return res.json({ ok: true, processed: 0 });
+
+    const results = [];
+    for (const row of pending) {
+      try {
+        const r = await executeRefund(row.id);
+        results.push({ id: row.id, ...r });
+      } catch (e) {
+        results.push({ id: row.id, ok: false, error: e?.message });
+      }
+    }
+    res.json({ ok: true, processed: results.length, results });
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** POST /api/outbox/process-refund-reconciliation — reconcile uncertain refunds */
+outbox.post("/process-refund-reconciliation", async (req, res) => {
+  try {
+    const { data: uncertain, error } = await db()
+      .from("refunds")
+      .select("id")
+      .in("status", ["uncertain", "processing"])
+      .order("requested_at", { ascending: true })
+      .limit(10);
+    if (error) throw new ErroPedido(500, error.message);
+    if (!uncertain?.length) return res.json({ ok: true, reconciled: 0 });
+
+    const results = [];
+    for (const row of uncertain) {
+      try {
+        const r = await reconcileRefund(row.id);
+        results.push({ id: row.id, ...r });
+      } catch (e) {
+        results.push({ id: row.id, ok: false, error: e?.message });
+      }
+    }
+    res.json({ ok: true, reconciled: results.length, results });
   } catch (e) {
     responderErro(res, e);
   }

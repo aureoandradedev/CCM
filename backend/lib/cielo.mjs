@@ -92,11 +92,20 @@ export async function criarCobrancaPix({ merchantOrderId, amountCentavos, expira
 }
 
 // Consulta o status de um pagamento pelo PaymentId.
-export async function consultarPix(paymentId) {
+export async function consultarPagamento(paymentId) {
   const { query } = baseUrls();
   const { data } = await axios.get(`${query}/1/sales/${paymentId}`, { headers: headers(), timeout: 30000 });
-  return { status: data?.Payment?.Status };
+  const pay = data?.Payment || {};
+  return {
+    status: pay.Status,
+    amount: pay.Amount,
+    capturedAmount: pay.CapturedAmount ?? null,
+    voidedAmount: pay.VoidedAmount ?? null,
+  };
 }
+
+/** @deprecated Use consultarPagamento */
+export const consultarPix = consultarPagamento;
 
 // Devolve (estorna/cancela) um pagamento Pix.
 // PUT {base transacional}/1/sales/{paymentId}/void?amount=<centavos>. Status 11=estornado, 10=cancelado.
