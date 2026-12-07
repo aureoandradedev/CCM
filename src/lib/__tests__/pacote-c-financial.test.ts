@@ -88,12 +88,12 @@ function getAmountEffectivelyPaid(order: {
   return order.total_centavos;
 }
 
-type RefundStatus = "requested" | "processing" | "completed" | "failed" | "uncertain" | "reconciled";
+type RefundStatus = "pending" | "processing" | "completed" | "failed" | "uncertain";
 type Refund = { amount_centavos: number; status: RefundStatus };
 
 function computeRefundReserved(refunds: Refund[]): number {
   return refunds
-    .filter((r) => ["requested", "processing", "completed", "uncertain"].includes(r.status))
+    .filter((r) => ["pending", "processing", "completed", "uncertain"].includes(r.status))
     .reduce((sum, r) => sum + r.amount_centavos, 0);
 }
 
@@ -107,12 +107,11 @@ function computeRefundDue(
 }
 
 const VALID_TRANSITIONS: Record<string, string[]> = {
-  requested: ["processing"],
+  pending: ["processing"],
   processing: ["completed", "failed", "uncertain"],
-  uncertain: ["reconciled"],
+  uncertain: ["completed", "failed"],
   completed: [],
   failed: [],
-  reconciled: [],
 };
 
 function canTransition(from: string, to: string): boolean {
@@ -381,7 +380,7 @@ describe("E: Refund Due Detection", () => {
   });
 
   it("E4: already have pending refund for R$10 → due = 10", () => {
-    const refunds: Refund[] = [{ amount_centavos: 1000, status: "requested" }];
+    const refunds: Refund[] = [{ amount_centavos: 1000, status: "pending" }];
     expect(computeRefundDue(10000, 8000, refunds)).toBe(1000);
   });
 
@@ -437,11 +436,11 @@ describe("E: Refund Due Detection", () => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe("F: Refund State Machine", () => {
-  it("F1: requested → processing (happy path)", () => {
-    expect(canTransition("requested", "processing")).toBe(true);
+  it("F1: pending → processing (happy path)", () => {
+    expect(canTransition("pending", "processing")).toBe(true);
   });
 
-  it("F2: requested → processing records baseline VoidedAmount", () => {
+  it("F2: pending → processing records baseline VoidedAmount", () => {
     const baseline = 5000;
     const expected = computeExpectedAfter(baseline, 2000);
     expect(expected).toBe(7000);
@@ -459,15 +458,14 @@ describe("F: Refund State Machine", () => {
     expect(canTransition("processing", "uncertain")).toBe(true);
   });
 
-  it("F6: uncertain → reconciled (reconciliation confirms)", () => {
-    expect(canTransition("uncertain", "reconciled")).toBe(true);
+  it("F6: uncertain → completed (reconciliation confirms)", () => {
+    expect(canTransition("uncertain", "completed")).toBe(true);
   });
 
   it("F7: completed is terminal (no further transitions)", () => {
     expect(canTransition("completed", "processing")).toBe(false);
     expect(canTransition("completed", "failed")).toBe(false);
     expect(canTransition("completed", "uncertain")).toBe(false);
-    expect(canTransition("completed", "reconciled")).toBe(false);
   });
 
   it("F8: idempotency — same key returns existing (no duplicate)", () => {

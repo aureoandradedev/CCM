@@ -127,31 +127,30 @@ export interface OrderItemRow {
   queue_failed_rounds?: number;
 }
 
-export type RefundStatus = 'requested' | 'processing' | 'completed' | 'failed' | 'uncertain' | 'reconciled';
+export type RefundStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'uncertain';
+export type RefundSource = 'auto' | 'admin' | 'reconciliation';
 
 export interface RefundRow {
   id: string;
-  order_id: string;
-  payment_attempt_id: string | null;
-  provider_payment_id: string | null;
   seq: number;
-  source_type: 'supplier_reduction' | 'manual' | 'overpayment' | 'partial_capture_excess';
-  source_id: string | null;
-  source_idempotency_key: string;
+  order_id: string;
+  provider_payment_id: string;
   amount_centavos: number;
   status: RefundStatus;
-  requested_at: string;
-  processing_at: string | null;
+  source: RefundSource;
+  source_idempotency_key: string;
+  provider_request_id: string | null;
+  provider_voided_before: number | null;
+  provider_voided_expected: number | null;
+  provider_voided_after: number | null;
+  provider_response: Record<string, unknown> | null;
+  reason: string | null;
+  created_at: string;
+  claimed_at: string | null;
   completed_at: string | null;
   failed_at: string | null;
-  uncertain_at: string | null;
-  reconciled_at: string | null;
-  provider_refund_id: string | null;
-  provider_voided_before_centavos: number | null;
-  provider_expected_after_centavos: number | null;
-  error_detail: string | null;
-  reconciliation_data: Record<string, unknown> | null;
-  notes: string | null;
+  actor_id: string | null;
+  actor_kind: 'system' | 'admin' | 'cron' | null;
 }
 
 export type ShipmentStatus =

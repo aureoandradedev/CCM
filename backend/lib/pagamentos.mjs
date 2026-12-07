@@ -686,99 +686,76 @@ async function estornarLegacy(orderId, admin) {
 }
 
 /**
- * Pacote C: execute a single refund (from the refunds table) via gateway.
- * Called by outbox processor for each claimed refund row.
+ * Pacote C: execute a pending refund via gateway.
+ * Called by outbox processor for refund_requested events.
  */
-export async function executeRefund(refundId) {
-  if (!refundId) throw new ErroPedido(400, "refundId obrigatório.");
+export async function executeRefund(refundId, providerPaymentId, amountCentavos) {
+  const requestId = randomUUID();
 
-  const { data: refundRow } = await db()
-    .from("refunds")
-    .select("id, order_id, provider_payment_id, amount_centavos, status, seq")
-    .eq("id", refundId)
-    .single();
-  if (!refundRow) throw new ErroPedido(404, "Refund row not found.");
-  if (refundRow.status !== "requested") {
-    return { ok: refundRow.status === "completed", refundId, status: refundRow.status, msg: "Already processed." };
-  }
-
-  // Get current VoidedAmount from provider for baseline tracking
-  let baselineVoided = null;
-  try {
-    const consultation = await gateway.consultar(refundRow.provider_payment_id);
-    baselineVoided = consultation.voidedAmount ?? 0;
-  } catch (e) {
-    console.warn("[refund] baseline consultation failed:", e?.message);
-  }
-
-  // Transition requested → processing (records baseline, enforces partial unique index)
-  const { data: procResult, error: procErr } = await db().rpc("mark_refund_processing", {
+  // 1. Claim the refund (pending → processing)
+  const { data: claimResult, error: claimErr } = await db().rpc("claim_refund", {
     p_refund_id: refundId,
-    p_provider_voided_before: baselineVoided,
+    p_provider_request_id: requestId,
   });
-  if (procErr) throw new ErroPedido(500, procErr.message);
-  if (!procResult?.ok) {
-    if (procResult?.error === "invalid_transition") {
-      return { ok: false, refundId, status: "skip", msg: "Refund already in progress." };
-    }
-    throw new ErroPedido(409, procResult?.error || "Cannot start refund processing.");
+  if (claimErr) throw new ErroPedido(500, claimErr.message);
+  if (!claimResult?.ok) {
+    return { ok: false, refundId, status: "skip", msg: claimResult?.error || "Cannot claim." };
   }
 
-  // Execute the void/refund at the gateway
+  const paymentId = claimResult.provider_payment_id || providerPaymentId;
+  const amount = claimResult.amount_centavos || amountCentavos;
+
+  // 2. Get baseline VoidedAmount from provider
+  let baselineVoided = 0;
+  try {
+    const consultation = await gateway.consultar(paymentId);
+    baselineVoided = consultation.voidedAmount ?? 0;
+    await db().rpc("save_refund_baseline", {
+      p_refund_id: refundId,
+      p_provider_voided_before: baselineVoided,
+      p_provider_voided_expected: baselineVoided + amount,
+    });
+  } catch (e) {
+    console.warn("[refund] baseline save failed:", e?.message);
+  }
+
+  // 3. Execute the void/refund at the gateway
   let providerResult = {};
   let finalStatus = "uncertain";
   try {
-    const r = await gateway.devolver(refundRow.provider_payment_id, refundRow.amount_centavos, { requestId: randomUUID() });
+    const r = await gateway.devolver(paymentId, amount, { requestId });
     providerResult = { status: r.status, returnCode: r.returnCode, returnMessage: r.returnMessage };
-    if (Number(r.status) === 10 || Number(r.status) === 11) finalStatus = "completed";
-    else if (Number(r.status) === 2 || Number(r.status) === 3) finalStatus = "failed";
+    if ([10, 11].includes(Number(r.status))) finalStatus = "completed";
+    else if ([2, 3].includes(Number(r.status))) finalStatus = "failed";
   } catch (e) {
     try {
-      const c = await gateway.consultar(refundRow.provider_payment_id);
-      providerResult = { reconsulta: c.status, erro: e.message, voidedAmount: c.voidedAmount };
-      if (Number(c.status) === 10 || Number(c.status) === 11) finalStatus = "completed";
-      else if (Number(c.status) === 2) finalStatus = "failed";
+      const c = await gateway.consultar(paymentId);
+      const delta = (c.voidedAmount ?? 0) - baselineVoided;
+      providerResult = { reconsulta: c.status, erro: e.message, voidedAmount: c.voidedAmount, delta };
+      if (delta >= amount) finalStatus = "completed";
+      else finalStatus = "failed";
     } catch (e2) {
       providerResult = { erro: e.message, erroReconsulta: e2.message };
     }
   }
 
+  // 4. Record outcome
   if (finalStatus === "completed") {
-    const { error } = await db().rpc("mark_refund_completed", {
-      p_refund_id: refundId,
-      p_provider_refund_id: null,
-      p_provider_data: providerResult,
-    });
-    if (error) console.error("[refund] mark_refund_completed error:", error.message);
+    await db().rpc("complete_refund", { p_refund_id: refundId, p_provider_response: providerResult });
   } else if (finalStatus === "failed") {
-    const { error } = await db().rpc("mark_refund_failed", {
-      p_refund_id: refundId,
-      p_error: providerResult.returnMessage || providerResult.erro || "Gateway rejected refund",
-    });
-    if (error) console.error("[refund] mark_refund_failed error:", error.message);
-  } else {
-    // uncertain: mark and let reconciliation pick it up
-    const { error } = await db().rpc("mark_refund_uncertain", {
-      p_refund_id: refundId,
-      p_reason: "Gateway response ambiguous: " + JSON.stringify(providerResult).slice(0, 200),
-    });
-    if (error) console.error("[refund] mark_refund_uncertain error:", error.message);
+    await db().rpc("fail_refund", { p_refund_id: refundId, p_provider_response: providerResult });
   }
+  // 'uncertain' stays as-is — cron will reconcile
 
-  await registrarEvento(refundRow.order_id, finalStatus === "completed" ? "refund-completed" : "refund-attempt",
-    { refundId, amount: refundRow.amount_centavos, seq: refundRow.seq, ...providerResult },
-    { kind: "system" });
-
-  return { ok: finalStatus === "completed", refundId, status: finalStatus, ...providerResult };
+  return { ok: finalStatus === "completed", refundId, status: finalStatus, amount, ...providerResult };
 }
 
 /**
  * Public estornar: routes to legacy or Pacote C depending on flag.
  */
-export async function estornar(orderId, admin) {
+export async function estornar(orderId, admin, { amount: requestedAmount } = {}) {
   if (!orderId) throw new ErroPedido(400, "orderId obrigatório.");
 
-  // Check if Pacote C refunds table is active
   let usePacoteC = false;
   try {
     const { data } = await db().rpc("is_ccm_payment_cycle_v2_enabled");
@@ -787,50 +764,50 @@ export async function estornar(orderId, admin) {
 
   if (!usePacoteC) return estornarLegacy(orderId, admin);
 
-  // Pacote C: admin-initiated refund creates obligation via auto_detect or manual claim
+  // Pacote C: admin-initiated refund
   const order = await carregarPedido(orderId);
   if (!order) throw new ErroPedido(404, "Pedido não encontrado.");
-  if (order.payment_status !== "pago" && order.payment_status !== "autorizado") {
-    throw new ErroPedido(422, "Só é possível estornar pedido pago ou autorizado.");
-  }
+  if (order.payment_status !== "pago") throw new ErroPedido(422, "Só é possível estornar pedido pago.");
+  if (!["cielo", "mock"].includes(order.payment_provider || "")) throw new ErroPedido(422, "Estorno automático só para Cielo/mock.");
   if (!order.cielo_payment_id) throw new ErroPedido(422, "Pedido sem PaymentId.");
 
-  // Try auto-detect first (uses compute_refund_due)
-  const { data: detectResult, error: detectErr } = await db().rpc("auto_detect_refund_due", { p_order_id: orderId });
-  if (detectErr) throw new ErroPedido(500, detectErr.message);
-
-  if (detectResult?.refund_due > 0 && detectResult?.action === "claimed") {
-    const claimResult = detectResult.claim_result;
-    await registrarEvento(orderId, "refund-obligation-created",
-      { refundId: claimResult?.refund_id, amount: detectResult.refund_due, source: "admin" },
-      { kind: "admin", id: admin?.id });
-    return { ok: true, refundId: claimResult?.refund_id, amount: detectResult.refund_due, status: "requested" };
+  // Determine amount
+  let refundAmount = requestedAmount ? Number(requestedAmount) : null;
+  if (!refundAmount || refundAmount <= 0) {
+    const { data: dueResult } = await db().rpc("compute_refund_due", { p_order_id: orderId });
+    if (!dueResult?.ok) throw new ErroPedido(422, dueResult?.error || "Falha ao calcular valor do estorno.");
+    refundAmount = Number(dueResult.refund_due);
+    if (refundAmount <= 0) return { ok: true, msg: "Nenhum estorno pendente.", refundDue: 0 };
   }
 
-  // No auto-detected refund due — try manual full refund
-  const effectivelyPaid = order.card_captured_amount_centavos || order.total_centavos;
-  if (!effectivelyPaid || effectivelyPaid <= 0) {
-    return { ok: true, refundStatus: "no_refund_due", msg: "Sem valor a estornar." };
-  }
-
-  const { data: claimResult, error: claimErr } = await db().rpc("claim_refund", {
+  // Create obligation
+  const refundRequestId = randomUUID();
+  const { data: obResult, error: obErr } = await db().rpc("create_refund_obligation", {
     p_order_id: orderId,
-    p_amount_centavos: effectivelyPaid,
-    p_source_type: "manual",
-    p_source_id: admin?.id || null,
-    p_source_idempotency_key: `${orderId}:manual:${admin?.id || "system"}:${Date.now()}`,
+    p_provider_payment_id: order.cielo_payment_id,
+    p_amount_centavos: refundAmount,
+    p_source: "admin",
+    p_source_idempotency_key: orderId + ":admin:" + refundRequestId,
+    p_reason: "Admin refund",
   });
-  if (claimErr) throw new ErroPedido(500, claimErr.message);
-  if (!claimResult?.ok) {
-    if (claimResult?.idempotent) return { ok: true, refundId: claimResult.refund_id, status: "already_requested" };
-    throw new ErroPedido(409, claimResult?.error || "Falha ao criar obrigação de estorno.");
-  }
+  if (obErr) throw new ErroPedido(500, obErr.message);
+  if (!obResult?.ok && !obResult?.already) throw new ErroPedido(422, obResult?.error || "Falha ao criar obrigação.");
+  const refundId = obResult.refund_id;
 
-  await registrarEvento(orderId, "refund-obligation-created",
-    { refundId: claimResult.refund_id, amount: effectivelyPaid, source: "admin" },
+  // Execute immediately (admin-initiated = synchronous)
+  const result = await executeRefund(refundId, order.cielo_payment_id, refundAmount);
+
+  await registrarEvento(orderId, result.ok ? "estorno-sucesso" : "estorno-falha",
+    { refundId, refundRequestId, refundAmount, ...result },
     { kind: "admin", id: admin?.id });
 
-  return { ok: true, refundId: claimResult.refund_id, amount: effectivelyPaid, status: "requested" };
+  if (result.ok) {
+    return { ok: true, refundId, refundAmount, refundStatus: "completed" };
+  }
+  if (result.status === "failed") {
+    throw new ErroPedido(502, "A operadora recusou o estorno.", { refundId, refundStatus: "failed" });
+  }
+  throw new ErroPedido(502, "Resultado do estorno incerto. Confira no painel da Cielo.", { refundId, refundStatus: "uncertain" });
 }
 
 /**

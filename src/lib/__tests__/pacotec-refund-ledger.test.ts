@@ -70,14 +70,13 @@ function computeFinalCustomerPayable(
   return Math.max(itemsTotal - discount + freight, 0);
 }
 
-// State machine: valid transitions
+// State machine: valid transitions (matches 0097 RPCs)
 const VALID_TRANSITIONS: Record<string, string[]> = {
-  requested: ["processing", "failed"],
+  pending: ["processing"],
   processing: ["completed", "failed", "uncertain"],
-  uncertain: ["completed", "failed", "reconciled"],
+  uncertain: ["completed", "failed"],
   completed: [],
   failed: [],
-  reconciled: [],
 };
 
 function isValidTransition(from: string, to: string): boolean {
@@ -261,7 +260,7 @@ describe("B. Refund Due Computation", () => {
     expect(computeRefundDue(order, 8000, refunds)).toBe(500);
   });
 
-  it("15. Reconciled refunds count as reserved", () => {
+  it("15. Uncertain refunds count as reserved", () => {
     const order: OrderForRefund = {
       payment_method: "cartao-credito",
       payment_status: "pago",
@@ -270,7 +269,7 @@ describe("B. Refund Due Computation", () => {
       total_centavos: 10000,
     };
     const refunds: RefundEntry[] = [
-      { amount_centavos: 2000, status: "reconciled" },
+      { amount_centavos: 2000, status: "uncertain" },
     ];
     expect(computeRefundDue(order, 8000, refunds)).toBe(0);
   });
@@ -386,32 +385,32 @@ describe("D. Partial Capture", () => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe("E. Refund State Machine", () => {
-  it("27. requested → processing is valid", () => {
-    expect(isValidTransition("requested", "processing")).toBe(true);
+  it("27. pending → processing is valid (claim_refund)", () => {
+    expect(isValidTransition("pending", "processing")).toBe(true);
   });
 
-  it("28. requested → failed is valid", () => {
-    expect(isValidTransition("requested", "failed")).toBe(true);
+  it("28. pending → failed is invalid (must go through processing)", () => {
+    expect(isValidTransition("pending", "failed")).toBe(false);
   });
 
-  it("29. processing → completed is valid", () => {
+  it("29. processing → completed is valid (complete_refund)", () => {
     expect(isValidTransition("processing", "completed")).toBe(true);
   });
 
-  it("30. processing → failed is valid", () => {
+  it("30. processing → failed is valid (fail_refund)", () => {
     expect(isValidTransition("processing", "failed")).toBe(true);
   });
 
-  it("31. processing → uncertain is valid", () => {
+  it("31. processing → uncertain is valid (stale detection cron)", () => {
     expect(isValidTransition("processing", "uncertain")).toBe(true);
   });
 
-  it("32. uncertain → completed is valid", () => {
+  it("32. uncertain → completed is valid (reconciliation confirms)", () => {
     expect(isValidTransition("uncertain", "completed")).toBe(true);
   });
 
-  it("33. uncertain → reconciled is valid", () => {
-    expect(isValidTransition("uncertain", "reconciled")).toBe(true);
+  it("33. uncertain → failed is valid (reconciliation denies)", () => {
+    expect(isValidTransition("uncertain", "failed")).toBe(true);
   });
 
   it("34. completed → anything is invalid (terminal)", () => {
@@ -420,16 +419,16 @@ describe("E. Refund State Machine", () => {
   });
 
   it("35. failed → anything is invalid (terminal)", () => {
-    expect(isValidTransition("failed", "requested")).toBe(false);
+    expect(isValidTransition("failed", "pending")).toBe(false);
     expect(isValidTransition("failed", "processing")).toBe(false);
   });
 
-  it("36. requested → completed is invalid (must go through processing)", () => {
-    expect(isValidTransition("requested", "completed")).toBe(false);
+  it("36. pending → completed is invalid (must go through processing)", () => {
+    expect(isValidTransition("pending", "completed")).toBe(false);
   });
 
-  it("37. requested → uncertain is invalid", () => {
-    expect(isValidTransition("requested", "uncertain")).toBe(false);
+  it("37. pending → uncertain is invalid", () => {
+    expect(isValidTransition("pending", "uncertain")).toBe(false);
   });
 });
 
@@ -644,51 +643,50 @@ describe("J. Security", () => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe("K. Type Safety", () => {
-  it("64. RefundRow type includes all required fields", () => {
+  it("64. RefundRow type includes all required fields matching 0097 schema", () => {
     const row: RefundRow = {
       id: "test-id",
-      order_id: "order-id",
-      payment_attempt_id: null,
-      provider_payment_id: "pay-id",
       seq: 1,
-      source_type: "supplier_reduction",
-      source_id: null,
-      source_idempotency_key: "key",
+      order_id: "order-id",
+      provider_payment_id: "pay-id",
       amount_centavos: 2000,
-      status: "requested",
-      requested_at: "2026-01-01",
-      processing_at: null,
+      status: "pending",
+      source: "auto",
+      source_idempotency_key: "key",
+      provider_request_id: null,
+      provider_voided_before: null,
+      provider_voided_expected: null,
+      provider_voided_after: null,
+      provider_response: null,
+      reason: null,
+      created_at: "2026-01-01",
+      claimed_at: null,
       completed_at: null,
       failed_at: null,
-      uncertain_at: null,
-      reconciled_at: null,
-      provider_refund_id: null,
-      provider_voided_before_centavos: null,
-      provider_expected_after_centavos: null,
-      error_detail: null,
-      reconciliation_data: null,
-      notes: null,
+      actor_id: null,
+      actor_kind: null,
     };
     expect(row.id).toBe("test-id");
     expect(row.amount_centavos).toBe(2000);
-    expect(row.status).toBe("requested");
+    expect(row.status).toBe("pending");
   });
 
-  it("65. RefundStatus includes 'reconciled'", () => {
-    const statuses: RefundStatus[] = ["requested", "processing", "completed", "failed", "uncertain", "reconciled"];
-    expect(statuses).toHaveLength(6);
+  it("65. RefundStatus matches 0097 CHECK constraint (5 values, no reconciled)", () => {
+    const statuses: RefundStatus[] = ["pending", "processing", "completed", "failed", "uncertain"];
+    expect(statuses).toHaveLength(5);
   });
 
-  it("66. source_type restricted to valid values", () => {
-    const validTypes = ["supplier_reduction", "manual", "overpayment", "partial_capture_excess"];
+  it("66. source restricted to valid values matching 0097 CHECK constraint", () => {
+    const validSources = ["auto", "admin", "reconciliation"];
     const row: RefundRow = {
-      id: "t", order_id: "o", payment_attempt_id: null, provider_payment_id: null,
-      seq: 1, source_type: "manual", source_id: null, source_idempotency_key: "k",
-      amount_centavos: 100, status: "requested", requested_at: "", processing_at: null,
-      completed_at: null, failed_at: null, uncertain_at: null, reconciled_at: null,
-      provider_refund_id: null, provider_voided_before_centavos: null,
-      provider_expected_after_centavos: null, error_detail: null, reconciliation_data: null, notes: null,
+      id: "t", seq: 1, order_id: "o", provider_payment_id: "p",
+      amount_centavos: 100, status: "pending", source: "admin",
+      source_idempotency_key: "k", provider_request_id: null,
+      provider_voided_before: null, provider_voided_expected: null,
+      provider_voided_after: null, provider_response: null, reason: null,
+      created_at: "", claimed_at: null, completed_at: null, failed_at: null,
+      actor_id: null, actor_kind: null,
     };
-    expect(validTypes).toContain(row.source_type);
+    expect(validSources).toContain(row.source);
   });
 });

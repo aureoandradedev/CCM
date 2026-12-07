@@ -1,8 +1,9 @@
 import { Router } from "express";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { ErroPedido } from "../lib/pedido.mjs";
-import { capturarCartaoAutorizado, cancelarCartaoAutorizado, executeRefund, reconcileRefund } from "../lib/pagamentos.mjs";
+import { capturarCartaoAutorizado, cancelarCartaoAutorizado, executeRefund } from "../lib/pagamentos.mjs";
+import { gateway } from "../lib/gateway.mjs";
 import { processReconciliationOutbox } from "../lib/reconciliation.mjs";
 import { processNonpaymentCleanupOutbox } from "../lib/nonpayment-cleanup.mjs";
 import { processQueueAdjustmentOutbox, respondToQueueOffer } from "../lib/released-stock-queue.mjs";
@@ -240,54 +241,99 @@ outbox.get("/queue-offers/:orderId", exigirLogin, async (req, res) => {
   }
 });
 
-/** POST /api/outbox/process-refund-requested — process pending refunds from outbox */
+/** POST /api/outbox/process-refund-requested — process refund_requested outbox events */
 outbox.post("/process-refund-requested", async (req, res) => {
+  const REFUND_EVENTS = ["refund_requested", "refund_safety_check"];
   try {
-    const { data: pending, error } = await db()
-      .from("refunds")
-      .select("id")
-      .eq("status", "requested")
+    const { data: events, error: fetchErr } = await db()
+      .from("order_notification_outbox")
+      .select("id, order_id, event_type, payload")
+      .eq("status", "pending")
+      .in("event_type", REFUND_EVENTS)
       .order("created_at", { ascending: true })
       .limit(10);
-    if (error) throw new ErroPedido(500, error.message);
-    if (!pending?.length) return res.json({ ok: true, processed: 0 });
+    if (fetchErr) throw new ErroPedido(500, fetchErr.message);
+    if (!events?.length) return res.json({ ok: true, processed: 0, results: [] });
 
     const results = [];
-    for (const row of pending) {
+    for (const evt of events) {
+      let status = "sent";
+      let detail = {};
       try {
-        const r = await executeRefund(row.id);
-        results.push({ id: row.id, ...r });
+        const p = evt.payload || {};
+        if (p.refund_id) {
+          detail = await executeRefund(p.refund_id, p.provider_payment_id, p.amount_centavos);
+        } else if (p.refund_due > 0) {
+          const { data: detectResult } = await db().rpc("auto_detect_refund_due", { p_order_id: evt.order_id });
+          if (detectResult?.action === "obligation_created") {
+            const rid = detectResult?.create_result?.refund_id;
+            if (rid) detail = await executeRefund(rid, p.provider_payment_id, p.refund_due);
+            else detail = { action: "obligation_created_pending" };
+          } else {
+            detail = { action: "no_refund_due" };
+          }
+        }
       } catch (e) {
-        results.push({ id: row.id, ok: false, error: e?.message });
+        if (e instanceof ErroPedido && [404, 409, 422].includes(e.status)) {
+          status = "skipped";
+          detail = { skipped: e.message };
+        } else {
+          status = "failed";
+          detail = { error: e?.message };
+          console.error(`[refund-outbox] ${evt.event_type} failed for order ${evt.order_id}:`, e?.message);
+        }
       }
+
+      const patch = { status };
+      if (status === "sent") patch.sent_at = new Date().toISOString();
+      await db().from("order_notification_outbox").update(patch).eq("id", evt.id);
+      results.push({ id: evt.id, order_id: evt.order_id, event_type: evt.event_type, status, ...detail });
     }
+
     res.json({ ok: true, processed: results.length, results });
   } catch (e) {
     responderErro(res, e);
   }
 });
 
-/** POST /api/outbox/process-refund-reconciliation — reconcile uncertain refunds */
+/** POST /api/outbox/process-refund-reconciliation — reconcile uncertain/stale refunds */
 outbox.post("/process-refund-reconciliation", async (req, res) => {
   try {
-    const { data: uncertain, error } = await db()
-      .from("refunds")
-      .select("id")
-      .in("status", ["uncertain", "processing"])
-      .order("requested_at", { ascending: true })
+    const { data: events, error: fetchErr } = await db()
+      .from("order_notification_outbox")
+      .select("id, order_id, event_type, payload")
+      .eq("status", "pending")
+      .eq("event_type", "refund_reconciliation_needed")
+      .order("created_at", { ascending: true })
       .limit(10);
-    if (error) throw new ErroPedido(500, error.message);
-    if (!uncertain?.length) return res.json({ ok: true, reconciled: 0 });
+    if (fetchErr) throw new ErroPedido(500, fetchErr.message);
+    if (!events?.length) return res.json({ ok: true, reconciled: 0, results: [] });
 
     const results = [];
-    for (const row of uncertain) {
+    for (const evt of events) {
+      let status = "sent";
+      let detail = {};
       try {
-        const r = await reconcileRefund(row.id);
-        results.push({ id: row.id, ...r });
+        const p = evt.payload || {};
+        const consultation = await gateway.consultar(p.provider_payment_id);
+        const { data: reconResult, error: reconErr } = await db().rpc("resolve_refund_reconciliation", {
+          p_refund_id: p.refund_id,
+          p_provider_voided_after: consultation.voidedAmount ?? 0,
+        });
+        if (reconErr) throw new ErroPedido(500, reconErr.message);
+        detail = reconResult || {};
       } catch (e) {
-        results.push({ id: row.id, ok: false, error: e?.message });
+        status = "failed";
+        detail = { error: e?.message };
+        console.error(`[refund-recon] reconciliation failed for refund ${evt.payload?.refund_id}:`, e?.message);
       }
+
+      const patch = { status };
+      if (status === "sent") patch.sent_at = new Date().toISOString();
+      await db().from("order_notification_outbox").update(patch).eq("id", evt.id);
+      results.push({ id: evt.id, order_id: evt.order_id, status, ...detail });
     }
+
     res.json({ ok: true, reconciled: results.length, results });
   } catch (e) {
     responderErro(res, e);
