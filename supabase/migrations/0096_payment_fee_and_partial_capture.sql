@@ -97,7 +97,7 @@ DECLARE
   v_key text;
   v_rate numeric;
 BEGIN
-  SELECT (value #>> '{}')::jsonb INTO v_rates
+  SELECT value::jsonb INTO v_rates
   FROM ccm_configs
   WHERE key = 'payment_fee_rates' AND scope = 'global'
   LIMIT 1;
@@ -140,7 +140,7 @@ DECLARE
   v_val numeric;
   v_key text;
 BEGIN
-  SELECT (value #>> '{}')::jsonb INTO v_rates
+  SELECT value::jsonb INTO v_rates
   FROM ccm_configs
   WHERE key = 'payment_fee_rates' AND scope = 'global'
   LIMIT 1;

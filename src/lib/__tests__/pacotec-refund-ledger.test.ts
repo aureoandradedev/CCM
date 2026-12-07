@@ -1,7 +1,7 @@
 /**
  * Tests: Pacote C — Financial Refund Ledger
  *
- * 66 tests covering:
+ * 99 tests covering:
  * - Financial invariants (v7 approved)
  * - Refund due computation
  * - State machine transitions
@@ -848,14 +848,19 @@ describe("N. Reconciliation State Machine and Baseline Failure", () => {
     expect(funcBody![0]).toContain("claimed_at");
   });
 
-  it("84. Backend executeRefund: baseline failure aborts without calling gateway", () => {
+  it("84. Backend executeRefund: baseline failure calls unclaim_refund (not reconciliation)", () => {
     const backend = readFileSync(join(process.cwd(), "backend/lib/pagamentos.mjs"), "utf-8");
     const funcMatch = backend.match(/async function executeRefund[\s\S]*?^}/m);
     expect(funcMatch).toBeTruthy();
     const body = funcMatch![0];
     expect(body).toContain("Baseline consultation failed");
     expect(body).toContain("will retry");
-    expect(body).not.toMatch(/baseline.*warn/i);
+    const baselineCatchIdx = body.indexOf("} catch (e) {");
+    expect(baselineCatchIdx).toBeGreaterThan(-1);
+    const gatewayCatchIdx = body.indexOf("} catch (e) {", body.indexOf("gateway.devolver"));
+    const baselineCatchBlock = body.slice(baselineCatchIdx, gatewayCatchIdx > -1 ? gatewayCatchIdx : undefined);
+    expect(baselineCatchBlock).toContain("unclaim_refund");
+    expect(baselineCatchBlock).not.toContain("resolve_refund_reconciliation");
   });
 
   it("85. Backend executeRefund: reads requestId from claim, not randomUUID", () => {
@@ -903,5 +908,106 @@ describe("N. Reconciliation State Machine and Baseline Failure", () => {
     const outbox = readFileSync(join(process.cwd(), "backend/routes/outbox.mjs"), "utf-8");
     expect(outbox).toContain("auto_detect_refund_due");
     expect(outbox).toContain("p_source_idempotency_key");
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// K. CONFIG TEXT CAST + UNCLAIM_REFUND + BASELINE SCENARIOS
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe("K. Config TEXT cast + unclaim_refund + baseline scenarios", () => {
+  const sql96 = () => readFileSync(join(process.cwd(), "supabase/migrations/0096_payment_fee_and_partial_capture.sql"), "utf-8");
+  const sql97 = () => readFileSync(join(process.cwd(), "supabase/migrations/0097_refund_ledger.sql"), "utf-8");
+  const backend = () => readFileSync(join(process.cwd(), "backend/lib/pagamentos.mjs"), "utf-8");
+
+  it("90. 0096 reads ccm_configs.value as value::jsonb, NEVER #>> on text column", () => {
+    const content = sql96();
+    expect(content).not.toContain("#>>");
+    expect(content).not.toContain("value #>");
+    const castMatches = content.match(/value::jsonb/g);
+    expect(castMatches).toBeTruthy();
+    expect(castMatches!.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("91. 0097 has no #>> operator (ccm_configs.value is text)", () => {
+    const content = sql97();
+    expect(content).not.toContain("#>>");
+    expect(content).not.toContain("value #>");
+  });
+
+  it("92. unclaim_refund RPC exists in 0097 with correct signature", () => {
+    const content = sql97();
+    const funcMatch = content.match(/CREATE OR REPLACE FUNCTION public\.unclaim_refund\(([\s\S]*?)\)/);
+    expect(funcMatch).toBeTruthy();
+    expect(funcMatch![1]).toContain("p_refund_id uuid");
+    expect(funcMatch![1]).toContain("p_reason");
+  });
+
+  it("93. unclaim_refund transitions processing → pending, clears claimed_at", () => {
+    const content = sql97();
+    const funcBody = content.match(/FUNCTION public\.unclaim_refund[\s\S]*?END;\s*\$\$/);
+    expect(funcBody).toBeTruthy();
+    const body = funcBody![0];
+    expect(body).toContain("v_refund.status <> 'processing'");
+    expect(body).toContain("status = 'pending'");
+    expect(body).toContain("claimed_at = NULL");
+  });
+
+  it("94. unclaim_refund preserves provider_request_id (no update to it)", () => {
+    const content = sql97();
+    const funcBody = content.match(/FUNCTION public\.unclaim_refund[\s\S]*?END;\s*\$\$/);
+    expect(funcBody).toBeTruthy();
+    const body = funcBody![0];
+    const updateLine = body.match(/UPDATE refunds SET[^;]*/);
+    expect(updateLine).toBeTruthy();
+    expect(updateLine![0]).not.toContain("provider_request_id");
+  });
+
+  it("95. unclaim_refund emits refund_unclaimed event with reason", () => {
+    const content = sql97();
+    const funcBody = content.match(/FUNCTION public\.unclaim_refund[\s\S]*?END;\s*\$\$/);
+    expect(funcBody).toBeTruthy();
+    const body = funcBody![0];
+    expect(body).toContain("'refund_unclaimed'");
+    expect(body).toContain("'reason'");
+    expect(body).toContain("provider_request_id");
+  });
+
+  it("96. unclaim_refund grants only to service_role", () => {
+    const content = sql97();
+    const afterFunc = content.slice(content.indexOf("unclaim_refund"));
+    expect(afterFunc).toContain("REVOKE ALL ON FUNCTION public.unclaim_refund(uuid, text) FROM PUBLIC");
+    expect(afterFunc).toContain("REVOKE ALL ON FUNCTION public.unclaim_refund(uuid, text) FROM anon");
+    expect(afterFunc).toContain("REVOKE ALL ON FUNCTION public.unclaim_refund(uuid, text) FROM authenticated");
+    expect(afterFunc).toContain("GRANT EXECUTE ON FUNCTION public.unclaim_refund(uuid, text) TO service_role");
+  });
+
+  it("97. Backend baseline failure calls unclaim_refund, gateway timeout calls reconciliation", () => {
+    const body = backend();
+    const funcMatch = body.match(/async function executeRefund[\s\S]*?^}/m);
+    expect(funcMatch).toBeTruthy();
+    const func = funcMatch![0];
+    const baselineCatchIdx = func.indexOf("} catch (e) {");
+    const gatewayCallIdx = func.indexOf("gateway.devolver");
+    expect(baselineCatchIdx).toBeGreaterThan(-1);
+    expect(gatewayCallIdx).toBeGreaterThan(baselineCatchIdx);
+    const baselineCatch = func.slice(baselineCatchIdx, gatewayCallIdx);
+    expect(baselineCatch).toContain("unclaim_refund");
+    expect(baselineCatch).not.toContain("resolve_refund_reconciliation");
+    const gatewayCatchIdx = func.indexOf("} catch (e) {", gatewayCallIdx);
+    expect(gatewayCatchIdx).toBeGreaterThan(gatewayCallIdx);
+    const gatewayCatch = func.slice(gatewayCatchIdx);
+    expect(gatewayCatch).toContain("resolve_refund_reconciliation");
+    expect(gatewayCatch).not.toContain("unclaim_refund");
+  });
+
+  it("98. State machine allows processing → pending (unclaim path)", () => {
+    expect(isValidTransition("processing", "pending")).toBe(true);
+  });
+
+  it("99. COMMENT on unclaim_refund exists in 0097", () => {
+    const content = sql97();
+    expect(content).toContain("COMMENT ON FUNCTION public.unclaim_refund");
+    expect(content).toContain("baseline");
   });
 });

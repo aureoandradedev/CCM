@@ -715,9 +715,9 @@ export async function executeRefund(refundId, providerPaymentId, amountCentavos)
     });
   } catch (e) {
     console.error("[refund] baseline consultation failed, aborting — will retry:", e?.message);
-    await db().rpc("resolve_refund_reconciliation", {
+    await db().rpc("unclaim_refund", {
       p_refund_id: refundId,
-      p_provider_voided_after: 0,
+      p_reason: "baseline_unavailable",
     });
     return { ok: false, refundId, status: "pending", msg: "Baseline consultation failed, will retry." };
   }

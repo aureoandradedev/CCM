@@ -232,6 +232,54 @@ REVOKE ALL ON FUNCTION public.claim_refund(uuid) FROM authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_refund(uuid) TO service_role;
 
 -- ═══════════════════════════════════════════════════════════════════════════
+-- 3b. RPC: unclaim_refund
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Used when processing → pending without an external call having been made.
+-- E.g. baseline consultation failed before gateway.devolver was called.
+-- Preserves provider_request_id for retry.
+
+CREATE OR REPLACE FUNCTION public.unclaim_refund(
+  p_refund_id uuid,
+  p_reason    text DEFAULT 'baseline_unavailable'
+)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE
+  v_refund record;
+BEGIN
+  SELECT * INTO v_refund FROM refunds WHERE id = p_refund_id FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'refund_not_found');
+  END IF;
+
+  IF v_refund.status <> 'processing' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'not_processing', 'current_status', v_refund.status);
+  END IF;
+
+  UPDATE refunds SET
+    status = 'pending',
+    claimed_at = NULL
+  WHERE id = p_refund_id;
+
+  INSERT INTO order_events (order_id, type, data, actor_kind)
+  VALUES (v_refund.order_id, 'refund_unclaimed', jsonb_build_object(
+    'refund_id', p_refund_id,
+    'reason', p_reason,
+    'provider_request_id', v_refund.provider_request_id
+  ), 'system');
+
+  RETURN jsonb_build_object('ok', true, 'refund_id', p_refund_id, 'status', 'pending');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.unclaim_refund(uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.unclaim_refund(uuid, text) FROM anon;
+REVOKE ALL ON FUNCTION public.unclaim_refund(uuid, text) FROM authenticated;
+GRANT EXECUTE ON FUNCTION public.unclaim_refund(uuid, text) TO service_role;
+
+-- ═══════════════════════════════════════════════════════════════════════════
 -- 4. RPC: save_refund_baseline
 -- ═══════════════════════════════════════════════════════════════════════════
 
@@ -1011,8 +1059,11 @@ COMMENT ON FUNCTION public.complete_refund(uuid, jsonb) IS
 COMMENT ON FUNCTION public.fail_refund(uuid, jsonb) IS
   'Pacote C: marks a processing/uncertain refund as failed. Only from explicit provider rejection.';
 
+COMMENT ON FUNCTION public.unclaim_refund(uuid, text) IS
+  'Pacote C: returns processing → pending when no external call was made (e.g. baseline unavailable). Preserves provider_request_id for retry.';
+
 COMMENT ON FUNCTION public.resolve_refund_reconciliation(uuid, int) IS
-  'Pacote C: 4-case reconciliation: completed/pending-retry/uncertain. Never marks failed.';
+  'Pacote C: 4-case reconciliation: completed/pending-retry/uncertain. Never marks failed. ONLY for when external call was or may have been made.';
 
 COMMENT ON FUNCTION public.compute_refund_due(uuid) IS
   'Pacote C: refund_due = amount_effectively_paid - final_payable - refund_reserved.';
