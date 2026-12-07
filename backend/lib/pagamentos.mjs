@@ -690,12 +690,9 @@ async function estornarLegacy(orderId, admin) {
  * Called by outbox processor for refund_requested events.
  */
 export async function executeRefund(refundId, providerPaymentId, amountCentavos) {
-  const requestId = randomUUID();
-
-  // 1. Claim the refund (pending → processing)
+  // 1. Claim the refund (pending → processing); provider_request_id is born in the row
   const { data: claimResult, error: claimErr } = await db().rpc("claim_refund", {
     p_refund_id: refundId,
-    p_provider_request_id: requestId,
   });
   if (claimErr) throw new ErroPedido(500, claimErr.message);
   if (!claimResult?.ok) {
@@ -704,8 +701,9 @@ export async function executeRefund(refundId, providerPaymentId, amountCentavos)
 
   const paymentId = claimResult.provider_payment_id || providerPaymentId;
   const amount = claimResult.amount_centavos || amountCentavos;
+  const requestId = claimResult.provider_request_id;
 
-  // 2. Get baseline VoidedAmount from provider
+  // 2. Get baseline VoidedAmount from provider — MANDATORY
   let baselineVoided = 0;
   try {
     const consultation = await gateway.consultar(paymentId);
@@ -716,7 +714,12 @@ export async function executeRefund(refundId, providerPaymentId, amountCentavos)
       p_provider_voided_expected: baselineVoided + amount,
     });
   } catch (e) {
-    console.warn("[refund] baseline save failed:", e?.message);
+    console.error("[refund] baseline consultation failed, aborting — will retry:", e?.message);
+    await db().rpc("resolve_refund_reconciliation", {
+      p_refund_id: refundId,
+      p_provider_voided_after: 0,
+    });
+    return { ok: false, refundId, status: "pending", msg: "Baseline consultation failed, will retry." };
   }
 
   // 3. Execute the void/refund at the gateway
@@ -730,12 +733,18 @@ export async function executeRefund(refundId, providerPaymentId, amountCentavos)
   } catch (e) {
     try {
       const c = await gateway.consultar(paymentId);
-      const delta = (c.voidedAmount ?? 0) - baselineVoided;
-      providerResult = { reconsulta: c.status, erro: e.message, voidedAmount: c.voidedAmount, delta };
-      if (delta >= amount) finalStatus = "completed";
-      else finalStatus = "failed";
+      const observedVoided = c.voidedAmount ?? 0;
+      providerResult = { reconsulta: c.status, erro: e.message, voidedAmount: c.voidedAmount, delta: observedVoided - baselineVoided };
+      if (observedVoided >= baselineVoided + amount) {
+        finalStatus = "completed";
+      } else if (observedVoided === baselineVoided) {
+        finalStatus = "pending";
+      } else {
+        finalStatus = "uncertain";
+      }
     } catch (e2) {
       providerResult = { erro: e.message, erroReconsulta: e2.message };
+      finalStatus = "uncertain";
     }
   }
 
@@ -744,6 +753,11 @@ export async function executeRefund(refundId, providerPaymentId, amountCentavos)
     await db().rpc("complete_refund", { p_refund_id: refundId, p_provider_response: providerResult });
   } else if (finalStatus === "failed") {
     await db().rpc("fail_refund", { p_refund_id: refundId, p_provider_response: providerResult });
+  } else if (finalStatus === "pending") {
+    await db().rpc("resolve_refund_reconciliation", {
+      p_refund_id: refundId,
+      p_provider_voided_after: baselineVoided,
+    });
   }
   // 'uncertain' stays as-is — cron will reconcile
 
@@ -819,7 +833,7 @@ export async function reconcileRefund(refundId) {
 
   const { data: refundRow } = await db()
     .from("refunds")
-    .select("id, order_id, provider_payment_id, amount_centavos, status, provider_expected_after_centavos")
+    .select("id, order_id, provider_payment_id, amount_centavos, status, provider_voided_expected")
     .eq("id", refundId)
     .single();
   if (!refundRow) throw new ErroPedido(404, "Refund row not found.");
@@ -828,20 +842,17 @@ export async function reconcileRefund(refundId) {
   }
 
   let actualVoided = null;
-  let providerData = {};
   try {
     const c = await gateway.consultar(refundRow.provider_payment_id);
     actualVoided = c.voidedAmount ?? 0;
-    providerData = { status: c.status, amount: c.amount, capturedAmount: c.capturedAmount, voidedAmount: c.voidedAmount };
   } catch (e) {
     console.error("[reconcile] consultation failed:", e?.message);
     throw new ErroPedido(502, "Falha ao consultar o pagamento para reconciliação.", { error: e.message });
   }
 
-  const { data: result, error } = await db().rpc("reconcile_refund", {
+  const { data: result, error } = await db().rpc("resolve_refund_reconciliation", {
     p_refund_id: refundId,
-    p_actual_voided_amount: actualVoided,
-    p_provider_data: providerData,
+    p_provider_voided_after: actualVoided,
   });
   if (error) throw new ErroPedido(500, error.message);
 

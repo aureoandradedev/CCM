@@ -73,8 +73,8 @@ function computeFinalCustomerPayable(
 // State machine: valid transitions (matches 0097 RPCs)
 const VALID_TRANSITIONS: Record<string, string[]> = {
   pending: ["processing"],
-  processing: ["completed", "failed", "uncertain"],
-  uncertain: ["completed", "failed"],
+  processing: ["completed", "failed", "uncertain", "pending"],
+  uncertain: ["completed", "failed", "pending"],
   completed: [],
   failed: [],
 };
@@ -446,13 +446,14 @@ describe("F. Idempotency Patterns", () => {
     expect(key.length).toBeGreaterThan(0);
   });
 
-  it("39. auto_detect key includes order + amount + epoch for uniqueness", () => {
+  it("39. auto_detect key is caller-provided with stable entity identifiers", () => {
     const orderId = "abc-123";
-    const amount = 2000;
-    const epoch = 1700000000;
-    const key = `${orderId}:auto_detect:${amount}:${epoch}`;
-    expect(key).toContain("auto_detect");
-    expect(key).toContain(String(amount));
+    const paymentId = "pay-456";
+    const supplierId = "req-789";
+    const captureKey = `${orderId}:capture:${paymentId}`;
+    const srKey = `${orderId}:auto:sr:${supplierId}`;
+    expect(captureKey).toBe("abc-123:capture:pay-456");
+    expect(srKey).toBe("abc-123:auto:sr:req-789");
   });
 
   it("40. manual refund key includes admin ID", () => {
@@ -494,17 +495,24 @@ describe("G. Cielo VoidedAmount Reconciliation", () => {
     expect(actual >= expected).toBe(true);
   });
 
-  it("44. VoidedAmount < expected → mismatch (failed)", () => {
+  it("44. Case C: voided_before < observed < expected → uncertain (partial)", () => {
     const baseline = 0;
     const refundAmount = 2000;
     const expected = baseline + refundAmount;
     const actual = 1000;
-    expect(actual >= expected).toBe(false);
+    const isCompleted = actual >= expected;
+    const isPending = actual === baseline;
+    expect(isCompleted).toBe(false);
+    expect(isPending).toBe(false);
+    // Result: uncertain
   });
 
-  it("45. Zero baseline, zero actual → no match for positive refund", () => {
-    const expected = 0 + 2000;
-    expect(0 >= expected).toBe(false);
+  it("45. Case B: observed == voided_before → pending (retry with same requestId)", () => {
+    const baseline = 1000;
+    const refundAmount = 2000;
+    const actual = 1000;
+    expect(actual === baseline).toBe(true);
+    // Result: back to pending, same provider_request_id preserved
   });
 
   it("46. Baseline tracking prevents false negatives from prior voids", () => {
@@ -515,11 +523,12 @@ describe("G. Cielo VoidedAmount Reconciliation", () => {
     expect(actual >= expected).toBe(true);
   });
 
-  it("47. Expected is NULL (no baseline recorded) → conservative fail", () => {
-    const expected: number | null = null;
+  it("47. Case D: voided_before is NULL → uncertain (can't determine)", () => {
+    const voidedBefore: number | null = null;
     const actual = 2000;
-    const match = expected !== null && actual >= expected;
-    expect(match).toBe(false);
+    const canDetermine = voidedBefore !== null;
+    expect(canDetermine).toBe(false);
+    // Result: uncertain, NOT failed
   });
 });
 
@@ -688,5 +697,211 @@ describe("K. Type Safety", () => {
       actor_id: null, actor_kind: null,
     };
     expect(validSources).toContain(row.source);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// L. RPC CONTRACT + SOURCE KEY (blocker items 1-3)
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe("L. RPC Contract and Source Keys", () => {
+  const sql97 = () => readFileSync(join(process.cwd(), "supabase/migrations/0097_refund_ledger.sql"), "utf-8");
+
+  it("67. auto_detect_refund_due accepts p_source_idempotency_key parameter", () => {
+    const sql = sql97();
+    expect(sql).toMatch(/auto_detect_refund_due\([^)]*p_source_idempotency_key\s+text/);
+  });
+
+  it("68. auto_detect_refund_due does NOT derive key internally", () => {
+    const sql = sql97();
+    const funcMatch = sql.match(/FUNCTION public\.auto_detect_refund_due[\s\S]*?END;\s*\$\$/);
+    expect(funcMatch).toBeTruthy();
+    const funcBody = funcMatch![0];
+    expect(funcBody).not.toContain("v_key :=");
+    expect(funcBody).not.toContain("auto_detect:");
+  });
+
+  it("69. capture_card_payment passes source key with pattern order:capture:paymentId", () => {
+    const sql = sql97();
+    expect(sql).toMatch(/auto_detect_refund_due\([^,]+,\s*[^)]*capture/i);
+  });
+
+  it("70. confirm_supplier_request_v2 passes source key with pattern order:auto:sr:requestId", () => {
+    const sql = sql97();
+    expect(sql).toMatch(/auto_detect_refund_due\([^,]+,\s*[^)]*auto:sr/i);
+  });
+
+  it("71. Source key patterns are stable (entity IDs, not amounts)", () => {
+    const captureKey = "order-1:capture:pay-abc";
+    const srKey = "order-1:auto:sr:req-xyz";
+    const adminKey = "order-1:admin:uuid-123";
+    expect(captureKey).not.toMatch(/\d{4,}/);
+    expect(srKey).not.toMatch(/epoch|amount/);
+    expect(adminKey).toContain("admin");
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// M. OVER-REFUND GUARD + REQUEST ID PERSISTENCE (blocker items 2-3)
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe("M. Over-Refund Guard and RequestId Persistence", () => {
+  const sql97 = () => readFileSync(join(process.cwd(), "supabase/migrations/0097_refund_ledger.sql"), "utf-8");
+
+  it("72. create_refund_obligation locks order with FOR UPDATE", () => {
+    const sql = sql97();
+    const funcMatch = sql.match(/FUNCTION public\.create_refund_obligation[\s\S]*?END;\s*\$\$/);
+    expect(funcMatch).toBeTruthy();
+    expect(funcMatch![0]).toContain("FOR UPDATE");
+  });
+
+  it("73. create_refund_obligation validates amount <= refund_due", () => {
+    const sql = sql97();
+    const funcMatch = sql.match(/FUNCTION public\.create_refund_obligation[\s\S]*?END;\s*\$\$/);
+    expect(funcMatch).toBeTruthy();
+    const body = funcMatch![0];
+    expect(body).toContain("compute_refund_due");
+    expect(body).toMatch(/p_amount_centavos\s*>/);
+  });
+
+  it("74. Over-refund: paid 100, payable 80, reserved 10, request 15 → rejected (15 > 10 due)", () => {
+    const paid = 10000;
+    const payable = 8000;
+    const reserved = 1000;
+    const refundDue = Math.max(paid - payable - reserved, 0);
+    expect(refundDue).toBe(1000);
+    const requestedAmount = 1500;
+    expect(requestedAmount > refundDue).toBe(true);
+  });
+
+  it("75. create_refund_obligation generates provider_request_id at creation", () => {
+    const sql = sql97();
+    const funcMatch = sql.match(/FUNCTION public\.create_refund_obligation[\s\S]*?END;\s*\$\$/);
+    expect(funcMatch).toBeTruthy();
+    const body = funcMatch![0];
+    expect(body).toContain("gen_random_uuid()");
+    expect(body).toContain("provider_request_id");
+  });
+
+  it("76. claim_refund has single parameter (no p_provider_request_id)", () => {
+    const sql = sql97();
+    const sigMatch = sql.match(/FUNCTION public\.claim_refund\(([^)]*)\)/);
+    expect(sigMatch).toBeTruthy();
+    const params = sigMatch![1];
+    expect(params).not.toContain("p_provider_request_id");
+    expect(params).toContain("p_refund_id");
+  });
+
+  it("77. claim_refund returns provider_request_id from row (not generated)", () => {
+    const sql = sql97();
+    const funcMatch = sql.match(/FUNCTION public\.claim_refund[\s\S]*?END;\s*\$\$/);
+    expect(funcMatch).toBeTruthy();
+    const body = funcMatch![0];
+    expect(body).not.toContain("gen_random_uuid()");
+    expect(body).toContain("provider_request_id");
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// N. RECONCILIATION STATE MACHINE + BASELINE FAILURE (blocker items 5-7)
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe("N. Reconciliation State Machine and Baseline Failure", () => {
+  const sql97 = () => readFileSync(join(process.cwd(), "supabase/migrations/0097_refund_ledger.sql"), "utf-8");
+
+  function reconcile(voidedBefore: number | null, voidedExpected: number, observedAfter: number): string {
+    if (voidedBefore === null) return "uncertain";
+    if (observedAfter >= voidedExpected) return "completed";
+    if (observedAfter === voidedBefore) return "pending";
+    if (observedAfter > voidedBefore && observedAfter < voidedExpected) return "uncertain";
+    return "uncertain";
+  }
+
+  it("78. Case A: observed >= expected → completed", () => {
+    expect(reconcile(1000, 3000, 3000)).toBe("completed");
+    expect(reconcile(1000, 3000, 5000)).toBe("completed");
+  });
+
+  it("79. Case B: observed == voided_before → pending (retry)", () => {
+    expect(reconcile(1000, 3000, 1000)).toBe("pending");
+    expect(reconcile(0, 2000, 0)).toBe("pending");
+  });
+
+  it("80. Case C: voided_before < observed < expected → uncertain", () => {
+    expect(reconcile(0, 2000, 1000)).toBe("uncertain");
+    expect(reconcile(1000, 3000, 2000)).toBe("uncertain");
+  });
+
+  it("81. Case D: voided_before is NULL → uncertain", () => {
+    expect(reconcile(null, 2000, 2000)).toBe("uncertain");
+  });
+
+  it("82. Reconciliation NEVER marks failed", () => {
+    const funcBody = sql97().match(/FUNCTION public\.resolve_refund_reconciliation[\s\S]*?END;\s*\$\$/);
+    expect(funcBody).toBeTruthy();
+    expect(funcBody![0]).not.toContain("'failed'");
+  });
+
+  it("83. Case B clears claimed_at for re-claim", () => {
+    const funcBody = sql97().match(/FUNCTION public\.resolve_refund_reconciliation[\s\S]*?END;\s*\$\$/);
+    expect(funcBody).toBeTruthy();
+    expect(funcBody![0]).toContain("claimed_at");
+  });
+
+  it("84. Backend executeRefund: baseline failure aborts without calling gateway", () => {
+    const backend = readFileSync(join(process.cwd(), "backend/lib/pagamentos.mjs"), "utf-8");
+    const funcMatch = backend.match(/async function executeRefund[\s\S]*?^}/m);
+    expect(funcMatch).toBeTruthy();
+    const body = funcMatch![0];
+    expect(body).toContain("Baseline consultation failed");
+    expect(body).toContain("will retry");
+    expect(body).not.toMatch(/baseline.*warn/i);
+  });
+
+  it("85. Backend executeRefund: reads requestId from claim, not randomUUID", () => {
+    const backend = readFileSync(join(process.cwd(), "backend/lib/pagamentos.mjs"), "utf-8");
+    const funcMatch = backend.match(/async function executeRefund[\s\S]*?^}/m);
+    expect(funcMatch).toBeTruthy();
+    const body = funcMatch![0];
+    expect(body).toContain("claimResult.provider_request_id");
+    expect(body).not.toMatch(/const requestId = randomUUID\(\)/);
+  });
+
+  it("86. Backend executeRefund: 4-case error handling (never marks failed on exception)", () => {
+    const backend = readFileSync(join(process.cwd(), "backend/lib/pagamentos.mjs"), "utf-8");
+    const funcMatch = backend.match(/async function executeRefund[\s\S]*?^}/m);
+    expect(funcMatch).toBeTruthy();
+    const body = funcMatch![0];
+    const gatewayCatchIdx = body.indexOf("} catch (e) {", body.indexOf("gateway.devolver"));
+    expect(gatewayCatchIdx).toBeGreaterThan(-1);
+    const catchBlock = body.slice(gatewayCatchIdx);
+    expect(catchBlock).toContain("observedVoided >= baselineVoided + amount");
+    expect(catchBlock).toContain("observedVoided === baselineVoided");
+    expect(catchBlock).toContain('"uncertain"');
+    expect(catchBlock).not.toMatch(/finalStatus\s*=\s*"failed"/);
+  });
+
+  it("87. Backend reconcileRefund: uses correct column name provider_voided_expected", () => {
+    const backend = readFileSync(join(process.cwd(), "backend/lib/pagamentos.mjs"), "utf-8");
+    const funcMatch = backend.match(/async function reconcileRefund[\s\S]*?^}/m);
+    expect(funcMatch).toBeTruthy();
+    const body = funcMatch![0];
+    expect(body).toContain("provider_voided_expected");
+    expect(body).not.toContain("provider_expected_after_centavos");
+  });
+
+  it("88. Backend reconcileRefund: calls resolve_refund_reconciliation RPC", () => {
+    const backend = readFileSync(join(process.cwd(), "backend/lib/pagamentos.mjs"), "utf-8");
+    const funcMatch = backend.match(/async function reconcileRefund[\s\S]*?^}/m);
+    expect(funcMatch).toBeTruthy();
+    const body = funcMatch![0];
+    expect(body).toContain("resolve_refund_reconciliation");
+    expect(body).not.toContain('"reconcile_refund"');
+  });
+
+  it("89. Outbox auto_detect_refund_due passes p_source_idempotency_key", () => {
+    const outbox = readFileSync(join(process.cwd(), "backend/routes/outbox.mjs"), "utf-8");
+    expect(outbox).toContain("auto_detect_refund_due");
+    expect(outbox).toContain("p_source_idempotency_key");
   });
 });

@@ -264,7 +264,8 @@ outbox.post("/process-refund-requested", async (req, res) => {
         if (p.refund_id) {
           detail = await executeRefund(p.refund_id, p.provider_payment_id, p.amount_centavos);
         } else if (p.refund_due > 0) {
-          const { data: detectResult } = await db().rpc("auto_detect_refund_due", { p_order_id: evt.order_id });
+          const sourceKey = p.source_idempotency_key || (evt.order_id + ":safety:" + new Date().toISOString().slice(0, 10));
+          const { data: detectResult } = await db().rpc("auto_detect_refund_due", { p_order_id: evt.order_id, p_source_idempotency_key: sourceKey });
           if (detectResult?.action === "obligation_created") {
             const rid = detectResult?.create_result?.refund_id;
             if (rid) detail = await executeRefund(rid, p.provider_payment_id, p.refund_due);

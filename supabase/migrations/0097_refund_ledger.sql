@@ -5,16 +5,16 @@
 -- Implements:
 --   1. refunds table (ledger of all refund operations)
 --   2. Partial unique index for serialization (1 active refund per payment)
---   3. create_refund_obligation — obligation detection
---   4. claim_refund — serialized claim with race guard
+--   3. create_refund_obligation — with over-refund guard + provider_request_id
+--   4. claim_refund(uuid) — serialized claim, reads existing provider_request_id
 --   5. save_refund_baseline — record VoidedAmount before operation
 --   6. complete_refund — confirm Cielo success
---   7. fail_refund — record provider failure
---   8. resolve_refund_reconciliation — cron reconciliation
+--   7. fail_refund — record provider failure (explicit rejection only)
+--   8. resolve_refund_reconciliation — 4-case state machine (never marks failed)
 --   9. compute_refund_due — deterministic refund amount
---  10. auto_detect_refund_due — defensive check that creates obligation if needed
---  11. CREATE OR REPLACE capture_card_payment — adds auto_detect call
---  12. CREATE OR REPLACE confirm_supplier_request_v2 — adds auto_detect when paid
+--  10. auto_detect_refund_due(uuid, text) — caller provides source idempotency key
+--  11. CREATE OR REPLACE capture_card_payment — passes stable source key
+--  12. CREATE OR REPLACE confirm_supplier_request_v2 — passes stable source key
 --  13. pg_cron jobs (stale detection + safety check → outbox only)
 --
 -- Dependencies: 0096 (compute_final_customer_payable, card_captured_amount_centavos)
@@ -69,6 +69,8 @@ ALTER TABLE public.refunds ENABLE ROW LEVEL SECURITY;
 -- ═══════════════════════════════════════════════════════════════════════════
 -- 2. RPC: create_refund_obligation
 -- ═══════════════════════════════════════════════════════════════════════════
+-- Over-refund guard: FOR UPDATE on order, recompute refund_due, validate.
+-- provider_request_id is generated here and persisted on the row.
 
 CREATE OR REPLACE FUNCTION public.create_refund_obligation(
   p_order_id              uuid,
@@ -84,23 +86,59 @@ AS $$
 DECLARE
   v_refund_id uuid;
   v_key text;
+  v_request_id text;
+  v_due_result jsonb;
+  v_refund_due int;
+  v_existing_id uuid;
 BEGIN
   IF p_amount_centavos IS NULL OR p_amount_centavos <= 0 THEN
     RETURN jsonb_build_object('ok', false, 'error', 'invalid_amount');
   END IF;
 
-  v_key := COALESCE(p_source_idempotency_key, p_order_id || ':' || p_source || ':' || p_amount_centavos || ':' || now()::text);
+  IF p_source_idempotency_key IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'source_idempotency_key_required');
+  END IF;
+
+  v_key := p_source_idempotency_key;
+
+  -- Idempotency: if this key already exists, return existing row
+  SELECT id INTO v_existing_id FROM refunds WHERE source_idempotency_key = v_key;
+  IF v_existing_id IS NOT NULL THEN
+    RETURN jsonb_build_object('ok', true, 'refund_id', v_existing_id, 'already', true);
+  END IF;
+
+  -- Serialize on the order row to prevent concurrent over-refund
+  PERFORM 1 FROM orders WHERE id = p_order_id FOR UPDATE;
+
+  -- Recompute refund_due inside the serialized transaction
+  v_due_result := compute_refund_due(p_order_id);
+  IF NOT (v_due_result ->> 'ok')::boolean THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'compute_refund_due_failed',
+      'detail', v_due_result ->> 'error');
+  END IF;
+
+  v_refund_due := (v_due_result ->> 'refund_due')::int;
+
+  IF p_amount_centavos > v_refund_due THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'over_refund',
+      'requested', p_amount_centavos,
+      'refund_due', v_refund_due);
+  END IF;
+
+  -- Generate provider_request_id at birth
+  v_request_id := gen_random_uuid()::text;
 
   INSERT INTO refunds (
     order_id, provider_payment_id, amount_centavos,
-    status, source, source_idempotency_key, reason
+    status, source, source_idempotency_key, provider_request_id, reason
   ) VALUES (
     p_order_id, p_provider_payment_id, p_amount_centavos,
-    'pending', p_source, v_key, p_reason
+    'pending', p_source, v_key, v_request_id, p_reason
   )
   ON CONFLICT (source_idempotency_key) DO NOTHING
   RETURNING id INTO v_refund_id;
 
+  -- Race: another transaction inserted between our SELECT and INSERT
   IF v_refund_id IS NULL THEN
     SELECT id INTO v_refund_id FROM refunds WHERE source_idempotency_key = v_key;
     RETURN jsonb_build_object('ok', true, 'refund_id', v_refund_id, 'already', true);
@@ -111,7 +149,8 @@ BEGIN
     'refund_id', v_refund_id,
     'amount_centavos', p_amount_centavos,
     'source', p_source,
-    'reason', p_reason
+    'reason', p_reason,
+    'provider_request_id', v_request_id
   ), 'system');
 
   INSERT INTO order_notification_outbox (
@@ -129,7 +168,8 @@ BEGIN
     p_order_id || ':refund_requested:' || v_refund_id
   ) ON CONFLICT (idempotency_key) DO NOTHING;
 
-  RETURN jsonb_build_object('ok', true, 'refund_id', v_refund_id);
+  RETURN jsonb_build_object('ok', true, 'refund_id', v_refund_id,
+    'provider_request_id', v_request_id);
 END;
 $$;
 
@@ -141,10 +181,11 @@ GRANT EXECUTE ON FUNCTION public.create_refund_obligation(uuid, text, int, text,
 -- ═══════════════════════════════════════════════════════════════════════════
 -- 3. RPC: claim_refund
 -- ═══════════════════════════════════════════════════════════════════════════
+-- No longer receives provider_request_id — it was set at obligation creation.
+-- Returns the existing provider_request_id from the row.
 
 CREATE OR REPLACE FUNCTION public.claim_refund(
-  p_refund_id          uuid,
-  p_provider_request_id text
+  p_refund_id uuid
 )
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
@@ -166,7 +207,6 @@ BEGIN
   BEGIN
     UPDATE refunds SET
       status = 'processing',
-      provider_request_id = p_provider_request_id,
       claimed_at = now()
     WHERE id = p_refund_id AND status = 'pending';
 
@@ -181,14 +221,15 @@ BEGIN
 
   RETURN jsonb_build_object('ok', true, 'refund_id', p_refund_id,
     'provider_payment_id', v_refund.provider_payment_id,
-    'amount_centavos', v_refund.amount_centavos);
+    'amount_centavos', v_refund.amount_centavos,
+    'provider_request_id', v_refund.provider_request_id);
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.claim_refund(uuid, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.claim_refund(uuid, text) FROM anon;
-REVOKE ALL ON FUNCTION public.claim_refund(uuid, text) FROM authenticated;
-GRANT EXECUTE ON FUNCTION public.claim_refund(uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION public.claim_refund(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.claim_refund(uuid) FROM anon;
+REVOKE ALL ON FUNCTION public.claim_refund(uuid) FROM authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_refund(uuid) TO service_role;
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- 4. RPC: save_refund_baseline
@@ -259,6 +300,7 @@ GRANT EXECUTE ON FUNCTION public.complete_refund(uuid, jsonb) TO service_role;
 -- ═══════════════════════════════════════════════════════════════════════════
 -- 6. RPC: fail_refund
 -- ═══════════════════════════════════════════════════════════════════════════
+-- Used ONLY for explicit provider rejection. Reconciliation NEVER calls this.
 
 CREATE OR REPLACE FUNCTION public.fail_refund(
   p_refund_id          uuid,
@@ -299,8 +341,13 @@ REVOKE ALL ON FUNCTION public.fail_refund(uuid, jsonb) FROM authenticated;
 GRANT EXECUTE ON FUNCTION public.fail_refund(uuid, jsonb) TO service_role;
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- 7. RPC: resolve_refund_reconciliation
+-- 7. RPC: resolve_refund_reconciliation — 4-case state machine
 -- ═══════════════════════════════════════════════════════════════════════════
+-- Case A: observed >= expected → completed
+-- Case B: observed == before  → pending (retry, same provider_request_id)
+-- Case C: before < observed < expected → uncertain
+-- Case D: before is NULL → uncertain (can't determine)
+-- NEVER marks failed — failed is only from explicit provider rejection.
 
 CREATE OR REPLACE FUNCTION public.resolve_refund_reconciliation(
   p_refund_id              uuid,
@@ -311,7 +358,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
 DECLARE
   v_refund record;
-  v_delta int;
+  v_resolution text;
 BEGIN
   SELECT * INTO v_refund FROM refunds WHERE id = p_refund_id FOR UPDATE;
 
@@ -323,34 +370,97 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'error', 'not_reconcilable', 'status', v_refund.status);
   END IF;
 
+  -- Always persist the observed value
   UPDATE refunds SET provider_voided_after = p_provider_voided_after
   WHERE id = p_refund_id;
 
-  v_delta := COALESCE(p_provider_voided_after, 0) - COALESCE(v_refund.provider_voided_before, 0);
+  -- Case D: no baseline — can't determine
+  IF v_refund.provider_voided_before IS NULL THEN
+    UPDATE refunds SET status = 'uncertain' WHERE id = p_refund_id;
+    v_resolution := 'uncertain_no_baseline';
 
-  IF v_delta >= v_refund.amount_centavos THEN
+    INSERT INTO order_events (order_id, type, data, actor_kind)
+    VALUES (v_refund.order_id, 'refund_reconciled_uncertain', jsonb_build_object(
+      'refund_id', p_refund_id,
+      'voided_before', NULL,
+      'voided_after', p_provider_voided_after,
+      'voided_expected', v_refund.provider_voided_expected,
+      'reason', 'no_baseline'
+    ), 'cron');
+
+    RETURN jsonb_build_object('ok', true, 'resolution', v_resolution);
+  END IF;
+
+  -- Case A: observed >= expected → completed
+  IF v_refund.provider_voided_expected IS NOT NULL
+     AND p_provider_voided_after >= v_refund.provider_voided_expected THEN
+
     UPDATE refunds SET status = 'completed', completed_at = now() WHERE id = p_refund_id;
+    v_resolution := 'completed';
+
     INSERT INTO order_events (order_id, type, data, actor_kind)
     VALUES (v_refund.order_id, 'refund_reconciled_completed', jsonb_build_object(
       'refund_id', p_refund_id,
       'voided_before', v_refund.provider_voided_before,
       'voided_after', p_provider_voided_after,
-      'delta', v_delta,
-      'expected', v_refund.amount_centavos
+      'voided_expected', v_refund.provider_voided_expected,
+      'amount_centavos', v_refund.amount_centavos
     ), 'cron');
-    RETURN jsonb_build_object('ok', true, 'resolution', 'completed', 'delta', v_delta);
-  ELSE
-    UPDATE refunds SET status = 'failed', failed_at = now() WHERE id = p_refund_id;
+
+    RETURN jsonb_build_object('ok', true, 'resolution', v_resolution);
+  END IF;
+
+  -- Case B: observed == before → pending (provider did NOT process, retry)
+  IF p_provider_voided_after = v_refund.provider_voided_before THEN
+
+    UPDATE refunds SET
+      status = 'pending',
+      claimed_at = NULL
+    WHERE id = p_refund_id;
+    v_resolution := 'pending_retry';
+
     INSERT INTO order_events (order_id, type, data, actor_kind)
-    VALUES (v_refund.order_id, 'refund_reconciled_failed', jsonb_build_object(
+    VALUES (v_refund.order_id, 'refund_reconciled_pending', jsonb_build_object(
       'refund_id', p_refund_id,
       'voided_before', v_refund.provider_voided_before,
       'voided_after', p_provider_voided_after,
-      'delta', v_delta,
-      'expected', v_refund.amount_centavos
+      'voided_expected', v_refund.provider_voided_expected,
+      'reason', 'provider_did_not_process'
     ), 'cron');
-    RETURN jsonb_build_object('ok', true, 'resolution', 'failed', 'delta', v_delta);
+
+    -- Re-emit to outbox so it gets re-processed
+    INSERT INTO order_notification_outbox (
+      order_id, event_type, recipient_type, payload, idempotency_key
+    ) VALUES (
+      v_refund.order_id,
+      'refund_requested',
+      'system',
+      jsonb_build_object(
+        'refund_id', p_refund_id,
+        'provider_payment_id', v_refund.provider_payment_id,
+        'amount_centavos', v_refund.amount_centavos,
+        'source', v_refund.source
+      ),
+      v_refund.order_id || ':refund_retry:' || p_refund_id || ':' || now()::text
+    ) ON CONFLICT (idempotency_key) DO NOTHING;
+
+    RETURN jsonb_build_object('ok', true, 'resolution', v_resolution);
   END IF;
+
+  -- Case C: between → uncertain (partial/unknown progress)
+  UPDATE refunds SET status = 'uncertain' WHERE id = p_refund_id;
+  v_resolution := 'uncertain_partial';
+
+  INSERT INTO order_events (order_id, type, data, actor_kind)
+  VALUES (v_refund.order_id, 'refund_reconciled_uncertain', jsonb_build_object(
+    'refund_id', p_refund_id,
+    'voided_before', v_refund.provider_voided_before,
+    'voided_after', p_provider_voided_after,
+    'voided_expected', v_refund.provider_voided_expected,
+    'reason', 'partial_progress'
+  ), 'cron');
+
+  RETURN jsonb_build_object('ok', true, 'resolution', v_resolution);
 END;
 $$;
 
@@ -423,10 +533,14 @@ REVOKE ALL ON FUNCTION public.compute_refund_due(uuid) FROM authenticated;
 GRANT EXECUTE ON FUNCTION public.compute_refund_due(uuid) TO service_role;
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- 9. RPC: auto_detect_refund_due
+-- 9. RPC: auto_detect_refund_due(uuid, text)
 -- ═══════════════════════════════════════════════════════════════════════════
+-- Caller MUST provide p_source_idempotency_key (stable, deterministic).
 
-CREATE OR REPLACE FUNCTION public.auto_detect_refund_due(p_order_id uuid)
+CREATE OR REPLACE FUNCTION public.auto_detect_refund_due(
+  p_order_id uuid,
+  p_source_idempotency_key text
+)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
@@ -434,9 +548,12 @@ DECLARE
   v_result jsonb;
   v_due int;
   v_provider_payment_id text;
-  v_key text;
   v_create_result jsonb;
 BEGIN
+  IF p_source_idempotency_key IS NULL OR p_source_idempotency_key = '' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'source_idempotency_key_required');
+  END IF;
+
   v_result := compute_refund_due(p_order_id);
 
   IF NOT (v_result ->> 'ok')::boolean THEN
@@ -454,14 +571,12 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'error', 'no_provider_payment_id');
   END IF;
 
-  v_key := p_order_id || ':auto:' || v_due || ':payable:' || (v_result ->> 'final_payable');
-
   v_create_result := create_refund_obligation(
     p_order_id,
     v_provider_payment_id,
     v_due,
     'auto',
-    v_key,
+    p_source_idempotency_key,
     'Auto-detected: paid > payable after fulfillment change'
   );
 
@@ -474,13 +589,13 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.auto_detect_refund_due(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.auto_detect_refund_due(uuid) FROM anon;
-REVOKE ALL ON FUNCTION public.auto_detect_refund_due(uuid) FROM authenticated;
-GRANT EXECUTE ON FUNCTION public.auto_detect_refund_due(uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.auto_detect_refund_due(uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.auto_detect_refund_due(uuid, text) FROM anon;
+REVOKE ALL ON FUNCTION public.auto_detect_refund_due(uuid, text) FROM authenticated;
+GRANT EXECUTE ON FUNCTION public.auto_detect_refund_due(uuid, text) TO service_role;
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- 10. CREATE OR REPLACE: capture_card_payment (add auto_detect after capture)
+-- 10. CREATE OR REPLACE: capture_card_payment (passes stable source key)
 -- ═══════════════════════════════════════════════════════════════════════════
 
 CREATE OR REPLACE FUNCTION public.capture_card_payment(
@@ -555,7 +670,10 @@ BEGIN
   );
 
   BEGIN
-    v_detect_result := auto_detect_refund_due(p_order_id);
+    v_detect_result := auto_detect_refund_due(
+      p_order_id,
+      p_order_id || ':capture:' || v_order.cielo_payment_id
+    );
   EXCEPTION WHEN OTHERS THEN
     v_detect_result := jsonb_build_object('error', SQLERRM);
   END;
@@ -570,7 +688,7 @@ END;
 $$;
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- 11. CREATE OR REPLACE: confirm_supplier_request_v2
+-- 11. CREATE OR REPLACE: confirm_supplier_request_v2 (passes stable source key)
 -- ═══════════════════════════════════════════════════════════════════════════
 
 CREATE OR REPLACE FUNCTION public.confirm_supplier_request_v2(
@@ -780,7 +898,10 @@ BEGIN
 
   IF v_order_payment_status = 'pago' AND (v_has_adjustments OR v_has_unavailable) THEN
     BEGIN
-      v_detect_result := auto_detect_refund_due(v_req.order_id);
+      v_detect_result := auto_detect_refund_due(
+        v_req.order_id,
+        v_req.order_id || ':auto:sr:' || p_request_id
+      );
     EXCEPTION WHEN OTHERS THEN
       v_detect_result := jsonb_build_object('error', SQLERRM);
     END;
@@ -861,7 +982,7 @@ SELECT cron.schedule(
       'refund_due', ch.due,
       'provider_payment_id', ch.cielo_payment_id
     ),
-    ch.order_id || ':refund_safety:' || ch.due || ':' || date_trunc('hour', now())::text
+    ch.order_id || ':refund_safety:' || date_trunc('day', now())::text
   FROM checked ch
   WHERE ch.due > 0
   ON CONFLICT (idempotency_key) DO NOTHING;
@@ -876,9 +997,9 @@ COMMENT ON TABLE public.refunds IS
   'Pacote C: append-only refund ledger. Each row tracks one refund operation lifecycle.';
 
 COMMENT ON FUNCTION public.create_refund_obligation(uuid, text, int, text, text, text) IS
-  'Pacote C: creates a pending refund obligation. Idempotent via source_idempotency_key.';
+  'Pacote C: creates a pending refund obligation with over-refund guard and born provider_request_id.';
 
-COMMENT ON FUNCTION public.claim_refund(uuid, text) IS
+COMMENT ON FUNCTION public.claim_refund(uuid) IS
   'Pacote C: atomically claims a pending refund for processing. Race-safe via partial unique index.';
 
 COMMENT ON FUNCTION public.save_refund_baseline(uuid, int, int) IS
@@ -888,15 +1009,15 @@ COMMENT ON FUNCTION public.complete_refund(uuid, jsonb) IS
   'Pacote C: marks a processing/uncertain refund as completed.';
 
 COMMENT ON FUNCTION public.fail_refund(uuid, jsonb) IS
-  'Pacote C: marks a processing/uncertain refund as failed.';
+  'Pacote C: marks a processing/uncertain refund as failed. Only from explicit provider rejection.';
 
 COMMENT ON FUNCTION public.resolve_refund_reconciliation(uuid, int) IS
-  'Pacote C: resolves stale refund by comparing VoidedAmount before/after.';
+  'Pacote C: 4-case reconciliation: completed/pending-retry/uncertain. Never marks failed.';
 
 COMMENT ON FUNCTION public.compute_refund_due(uuid) IS
   'Pacote C: refund_due = amount_effectively_paid - final_payable - refund_reserved.';
 
-COMMENT ON FUNCTION public.auto_detect_refund_due(uuid) IS
-  'Pacote C: defensive check that creates refund obligation if refund_due > 0.';
+COMMENT ON FUNCTION public.auto_detect_refund_due(uuid, text) IS
+  'Pacote C: creates refund obligation if refund_due > 0. Caller provides stable source key.';
 
 COMMIT;
