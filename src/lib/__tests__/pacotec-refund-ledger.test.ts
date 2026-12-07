@@ -13,10 +13,30 @@
  * - Security (RLS, ACLs)
  * - Auto-detect triggers
  */
-import { describe, it, expect } from "vitest";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
-import type { RefundRow, RefundStatus } from "../orders";
+
+type RefundStatus = "pending" | "processing" | "completed" | "failed" | "uncertain";
+
+function expect(actual: any) {
+  return {
+    toBe: (expected: any) => assert.strictEqual(actual, expected),
+    toBeTruthy: () => assert.ok(actual),
+    toBeNull: () => assert.strictEqual(actual, null),
+    toHaveLength: (n: number) => assert.strictEqual(actual?.length, n),
+    toContain: (s: any) => assert.ok(typeof actual === "string" ? actual.includes(s) : Array.isArray(actual) && actual.includes(s), `Expected to contain "${s}"`),
+    toBeGreaterThan: (n: number) => assert.ok(actual > n, `Expected ${actual} > ${n}`),
+    toBeGreaterThanOrEqual: (n: number) => assert.ok(actual >= n, `Expected ${actual} >= ${n}`),
+    toMatch: (re: RegExp) => assert.ok(re.test(actual), `Expected to match ${re}`),
+    not: {
+      toBe: (expected: any) => assert.notStrictEqual(actual, expected),
+      toContain: (s: any) => assert.ok(typeof actual === "string" ? !actual.includes(s) : !(Array.isArray(actual) && actual.includes(s)), `Expected NOT to contain "${s}"`),
+      toMatch: (re: RegExp) => assert.ok(!re.test(actual), `Expected NOT to match ${re}`),
+    },
+  };
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Pure computation helpers (mirror the SQL RPCs for testing)

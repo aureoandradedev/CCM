@@ -4,7 +4,24 @@
  * Pure-logic tests replicating the SQL formulas and business rules.
  * 66 scenarios across 8 categories (A–H).
  */
-import { describe, it, expect } from "vitest";
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+
+function expect(actual: any) {
+  return {
+    toBe: (expected: any) => assert.strictEqual(actual, expected),
+    toBeTruthy: () => assert.ok(actual),
+    toEqual: (expected: any) => assert.deepStrictEqual(actual, expected),
+    toContain: (s: any) => assert.ok(typeof actual === "string" ? actual.includes(s) : Array.isArray(actual) && actual.includes(s), `Expected to contain "${s}"`),
+    toBeGreaterThan: (n: number) => assert.ok(actual > n, `Expected ${actual} > ${n}`),
+    toBeGreaterThanOrEqual: (n: number) => assert.ok(actual >= n, `Expected ${actual} >= ${n}`),
+    toBeCloseTo: (expected: number, digits = 2) => { const d = 10 ** -digits / 2; assert.ok(Math.abs(actual - expected) < d, `Expected ${actual} close to ${expected}`); },
+    not: {
+      toBe: (expected: any) => assert.notStrictEqual(actual, expected),
+      toContain: (s: any) => assert.ok(typeof actual === "string" ? !actual.includes(s) : !(Array.isArray(actual) && actual.includes(s)), `Expected NOT to contain "${s}"`),
+    },
+  };
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Pure functions replicating the approved Pacote C formulas
