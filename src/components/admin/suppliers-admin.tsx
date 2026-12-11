@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Check, Copy, LinkIcon, Pencil, Plus, Search } from "lucide-react";
+import { Check, Copy, LinkIcon, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
+import { toast } from "sonner";
 
 import { createSupplierInvite } from "@/app/admin/fornecedores/invite-actions";
+import { deleteSupplier } from "@/app/admin/actions";
 
 import { EditableList } from "@/components/admin/editable-list";
 import { CategoryForm, SupplierForm } from "@/components/admin/settings-forms";
@@ -107,6 +109,59 @@ function InviteSupplierDialog() {
   );
 }
 
+function DeleteSupplierButton({ supplier }: { supplier: AdminSupplier }) {
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  const handleDelete = () => {
+    startTransition(async () => {
+      const result = await deleteSupplier(supplier.id);
+      if (result.error) {
+        toast.error(result.error);
+      } else {
+        toast.success(result.ok ?? "Fornecedor excluído.");
+        setOpen(false);
+      }
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        render={
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:border-red-400 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:border-red-600 dark:hover:bg-red-900/20"
+          />
+        }
+      >
+        <Trash2 className="size-3" /> Excluir
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Excluir fornecedor</DialogTitle>
+          <DialogDescription>
+            Tem certeza que deseja excluir <strong>{supplier.name}</strong>? Todos os dados relacionados (catálogo, condições comerciais, solicitações) serão removidos permanentemente.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex justify-end gap-3 pt-2">
+          <Button variant="outline" size="sm" onClick={() => setOpen(false)} disabled={pending}>
+            Cancelar
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={handleDelete}
+            disabled={pending}
+          >
+            {pending ? "Excluindo..." : "Excluir fornecedor"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 const digits = (s: string) => s.replace(/\D/g, "");
 
 function matchesSearch(s: AdminSupplier, q: string): boolean {
@@ -177,12 +232,15 @@ export function SuppliersAdmin({ suppliers, supplierIdsWithTerms, summaries = {}
                       </div>
                     )}
                   </div>
-                  <Link
-                    href={`${basePath}/${s.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line px-3 py-1.5 text-xs font-semibold text-brand-ink-soft transition-colors hover:border-brand-navy hover:text-brand-navy"
-                  >
-                    <Pencil className="size-3" /> {readOnly ? "Ver" : "Editar"}
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    {!readOnly && <DeleteSupplierButton supplier={s} />}
+                    <Link
+                      href={`${basePath}/${s.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line px-3 py-1.5 text-xs font-semibold text-brand-ink-soft transition-colors hover:border-brand-navy hover:text-brand-navy"
+                    >
+                      <Pencil className="size-3" /> {readOnly ? "Ver" : "Editar"}
+                    </Link>
+                  </div>
                 </div>
               </div>
             );

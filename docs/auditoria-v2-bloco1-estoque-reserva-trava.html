@@ -1,0 +1,790 @@
+<title>Auditoria V2 Bloco 1</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: single-column document, TOC sidebar on wide screens */
+  :root {
+    --bg: #fafafa;
+    --fg: #1a1a2e;
+    --fg-soft: #5a5a72;
+    --surface: #ffffff;
+    --border: #e2e2ea;
+    --accent: #0060c8;
+    --accent-soft: #e8f0fd;
+    --ok: #16a34a;
+    --ok-soft: #dcfce7;
+    --warn: #d97706;
+    --warn-soft: #fef3c7;
+    --danger: #dc2626;
+    --danger-soft: #fee2e2;
+    --code-bg: #f1f1f5;
+    --font-body: 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f0f1a;
+      --fg: #e4e4ed;
+      --fg-soft: #8e8ea0;
+      --surface: #1a1a2e;
+      --border: #2a2a42;
+      --accent: #4d94ff;
+      --accent-soft: #1a2a4a;
+      --ok: #4ade80;
+      --ok-soft: #052e16;
+      --warn: #fbbf24;
+      --warn-soft: #422006;
+      --danger: #f87171;
+      --danger-soft: #450a0a;
+      --code-bg: #1e1e32;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f0f1a;
+    --fg: #e4e4ed;
+    --fg-soft: #8e8ea0;
+    --surface: #1a1a2e;
+    --border: #2a2a42;
+    --accent: #4d94ff;
+    --accent-soft: #1a2a4a;
+    --ok: #4ade80;
+    --ok-soft: #052e16;
+    --warn: #fbbf24;
+    --warn-soft: #422006;
+    --danger: #f87171;
+    --danger-soft: #450a0a;
+    --code-bg: #1e1e32;
+    color-scheme: dark;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    line-height: 1.65;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    max-width: 54rem;
+    margin: 0 auto;
+  }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
+  h1 { font-size: 1.75rem; font-weight: 700; margin: 2rem 0 0.5rem; }
+  h2 { font-size: 1.25rem; font-weight: 700; margin: 2.5rem 0 0.75rem; padding-bottom: 0.4rem; border-bottom: 2px solid var(--accent); }
+  h3 { font-size: 1rem; font-weight: 600; margin: 1.5rem 0 0.5rem; color: var(--accent); }
+  p, li { max-width: 65ch; }
+  ul, ol { padding-left: 1.25rem; }
+  li { margin-bottom: 0.35rem; }
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    background: var(--code-bg);
+    padding: 0.15em 0.4em;
+    border-radius: 4px;
+  }
+  pre {
+    background: var(--code-bg);
+    padding: 1rem;
+    border-radius: 8px;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.55;
+    margin: 1rem 0;
+  }
+  pre code { background: none; padding: 0; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.2em 0.6em;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .badge-ok { background: var(--ok-soft); color: var(--ok); }
+  .badge-warn { background: var(--warn-soft); color: var(--warn); }
+  .badge-danger { background: var(--danger-soft); color: var(--danger); }
+  .badge-info { background: var(--accent-soft); color: var(--accent); }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin: 1rem 0;
+  }
+  .card-accent {
+    border-left: 3px solid var(--accent);
+  }
+  .card-warn {
+    border-left: 3px solid var(--warn);
+  }
+  .card-danger {
+    border-left: 3px solid var(--danger);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+    margin: 1rem 0;
+  }
+  th {
+    text-align: left;
+    font-weight: 600;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--fg-soft);
+    padding: 0.5rem 0.75rem;
+    border-bottom: 2px solid var(--border);
+  }
+  td {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .overflow-x { overflow-x: auto; }
+  .toc {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin: 1.5rem 0;
+  }
+  .toc ol { counter-reset: toc; padding-left: 0; list-style: none; }
+  .toc li { counter-increment: toc; margin-bottom: 0.4rem; }
+  .toc li::before {
+    content: counter(toc, decimal-leading-zero) ".";
+    font-weight: 700;
+    color: var(--accent);
+    margin-right: 0.5rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .toc a { color: var(--fg); text-decoration: none; }
+  .toc a:hover { color: var(--accent); }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    font-size: 0.85rem;
+    color: var(--fg-soft);
+    margin-bottom: 1.5rem;
+  }
+  .flow-step {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+    margin-bottom: 0.75rem;
+  }
+  .flow-num {
+    flex-shrink: 0;
+    width: 1.75rem;
+    height: 1.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 0.8rem;
+    border-radius: 50%;
+    font-variant-numeric: tabular-nums;
+  }
+  .flow-content { min-width: 0; flex: 1; }
+  .arrow { color: var(--fg-soft); margin: 0.25rem 0; padding-left: 0.6rem; font-size: 0.9rem; }
+  .etapa-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+  }
+  .etapa-num {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.85rem;
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .constraint {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    padding: 0.4rem 0;
+  }
+  .constraint-icon {
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    border-radius: 50%;
+  }
+  .constraint-block .constraint-icon { background: var(--danger-soft); color: var(--danger); }
+  .constraint-must .constraint-icon { background: var(--ok-soft); color: var(--ok); }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+</style>
+
+<h1>Auditoria V2 Bloco 1 — Estoque CCM + Reserva + Trava</h1>
+
+<div class="meta">
+  <span>Projeto: CCM</span>
+  <span>Data: 2026-11-25</span>
+  <span>Escopo: Bloco 1 apenas</span>
+  <span class="badge badge-info">Somente auditoria — sem alteração de código</span>
+</div>
+
+<div class="card card-warn">
+  <strong>Restrições vigentes:</strong>
+  <div style="display:grid;gap:0.2rem;margin-top:0.5rem;font-size:0.88rem;">
+    <div class="constraint constraint-block"><span class="constraint-icon">✕</span> NÃO commit / push / deploy</div>
+    <div class="constraint constraint-block"><span class="constraint-icon">✕</span> NÃO alterar arquitetura ou regras já validadas no E2E</div>
+    <div class="constraint constraint-block"><span class="constraint-icon">✕</span> NÃO reescrever o fluxo atual</div>
+    <div class="constraint constraint-block"><span class="constraint-icon">✕</span> NÃO quebrar o E2E WJ8848</div>
+    <div class="constraint constraint-must"><span class="constraint-icon">✓</span> Trabalhar apenas local + Supabase DEV</div>
+    <div class="constraint constraint-must"><span class="constraint-icon">✓</span> Fora de escopo: fornecedor reserva, T45, T dinâmico, gordura/crédito, descontos, rateio frete, complemento, push, WhatsApp auto, produção</div>
+  </div>
+</div>
+
+<nav class="toc">
+  <strong>Índice</strong>
+  <ol>
+    <li><a href="#s1">Como funciona o estoque hoje</a></li>
+    <li><a href="#s2">Onde inserir reserva</a></li>
+    <li><a href="#s3">Onde inserir trava</a></li>
+    <li><a href="#s4">Schema mínimo necessário</a></li>
+    <li><a href="#s5">RPCs / functions necessárias</a></li>
+    <li><a href="#s6">Estratégia de expiração</a></li>
+    <li><a href="#s7">Impacto no fluxo atual</a></li>
+    <li><a href="#s8">Riscos de regressão</a></li>
+    <li><a href="#s9">Testes necessários</a></li>
+    <li><a href="#s10">Plano de implementação em etapas pequenas</a></li>
+  </ol>
+</nav>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<h2 id="s1">01. Como funciona o estoque hoje</h2>
+
+<p>Existem <strong>dois sistemas de estoque paralelos e desconectados</strong>:</p>
+
+<h3>A) <code>products.stock</code> — estoque vendável ao cliente</h3>
+<div class="card">
+  <ul>
+    <li>Coluna <code>int</code> na tabela <code>products</code>. Se <code>NULL</code>, produto é tratado como estoque ilimitado (fornecedor repõe sob demanda).</li>
+    <li><strong>Validação na criação do pedido</strong> (<code>backend/lib/pedido.mjs:127-139</code>): rejeita se <code>stock ≤ 0</code> ou <code>qty > stock</code>.</li>
+    <li><strong>Decremento HARD atômico</strong> (<code>supabase/migrations/0032:149-170</code>, função <code>create_order_atomic</code>):
+      <pre><code>UPDATE products SET stock = stock - r.qty
+WHERE id = r.pid AND stock IS NOT NULL AND stock >= r.qty;</code></pre>
+    </li>
+    <li>Produtos são locked com <code>FOR UPDATE ORDER BY id</code> (deadlock-safe).</li>
+    <li>Pedido recebe <code>stock_reserved = true</code>.</li>
+    <li><strong>Devolução no cancelamento</strong>: <code>release_order_stock</code> (admin) e <code>customer_cancel_order</code> (cliente) fazem <code>stock = stock + qty</code> e marcam <code>stock_reserved = false</code>.</li>
+    <li><code>cleanupOrders</code> expira pedidos em <code>aguardando-pagamento</code> há >24h: chama <code>release_order_stock</code> + cancela.</li>
+  </ul>
+</div>
+
+<h3>B) <code>ccm_inventory</code> — estoque físico CCM (sobras de embalagem)</h3>
+<div class="card">
+  <ul>
+    <li>Tabela própria por <code>master_product_id</code> (migration 0017). Inclui <code>quantity</code>, <code>unit_cost_centavos</code>, <code>total_value_centavos</code> (gerado).</li>
+    <li>RPCs admin-only: <code>record_inventory_movement</code>, <code>record_leftover</code> (sobra de caixa, custo médio ponderado), <code>consume_leftover</code> (venda de estoque).</li>
+    <li><code>inventory_movements</code> é log imutável de movimentações (receipt, leftover, sale, adjustment, write_off, etc.).</li>
+    <li><code>v_leftover_summary</code> mostra resumo com teto de valor parado (<code>leftover_ceiling_centavos</code> em <code>ccm_configs</code>).</li>
+    <li><strong>DESCONECTADO de <code>products.stock</code>.</strong> Nenhum trigger ou sync liga os dois.</li>
+  </ul>
+</div>
+
+<div class="card card-danger">
+  <strong>Lacuna principal:</strong> Hoje, <code>create_order_atomic</code> faz <strong>decremento HARD imediato</strong> de <code>products.stock</code> no momento do envio do pedido. O V2 pede: reserva lógica (sem reduzir disponibilidade visível) no envio + trava exclusiva (que reduz disponibilidade) só no início do pagamento.
+</div>
+
+<h3>Fluxo atual do pedido (V1)</h3>
+<div style="margin:1rem 0">
+  <div class="flow-step"><span class="flow-num">1</span><div class="flow-content">Cliente envia checkout → <code>POST /pagamentos/criar-pedido</code></div></div>
+  <div class="flow-step"><span class="flow-num">2</span><div class="flow-content"><code>montarItens</code>: valida produtos/stock → <code>calcularTotais</code> → <code>create_order_atomic</code> (<strong>decrementa stock HARD</strong> + insere order + items + shipments)</div></div>
+  <div class="flow-step"><span class="flow-num">3</span><div class="flow-content"><code>create_supplier_requests_for_order</code> para TODOS os itens → status = <code>aguardando-confirmacao</code></div></div>
+  <div class="arrow">↓ fornecedores confirmam</div>
+  <div class="flow-step"><span class="flow-num">4</span><div class="flow-content"><code>confirm_supplier_request</code> → <code>check_order_request_gate</code> → avança para <code>aguardando-pagamento</code></div></div>
+  <div class="flow-step"><span class="flow-num">5</span><div class="flow-content">Cliente abre pagamento: <code>POST /pagamentos/pix</code> ou <code>/cartao</code> → <code>guardaPedidoPagavel</code> → payment lock → gateway</div></div>
+  <div class="flow-step"><span class="flow-num">6</span><div class="flow-content">Pagamento confirmado → <code>confirmarPedidoPago</code> → <code>em-separacao</code> → <code>create_official_pos_from_requests</code></div></div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<h2 id="s2">02. Onde inserir reserva</h2>
+
+<div class="card card-accent">
+  <strong>Ponto de inserção:</strong> dentro de <code>create_order_atomic</code> (<code>supabase/migrations/0032:149-170</code>)
+</div>
+
+<p><strong>Hoje:</strong> linhas 161-162 fazem <code>UPDATE products SET stock = stock - r.qty</code>. Esse é o decremento hard.</p>
+
+<p><strong>V2:</strong> Substituir o decremento hard por um INSERT em <code>stock_reservations</code> com <code>type = 'reservation'</code>.</p>
+
+<p>A reserva é criada <strong>dentro da mesma transação</strong> que cria o pedido, garantindo atomicidade. Os produtos continuam sendo locked com <code>FOR UPDATE</code> para verificar disponibilidade real, mas o <code>products.stock</code> NÃO é alterado.</p>
+
+<h3>Semântica da reserva</h3>
+<ul>
+  <li><strong>Não reduz</strong> a disponibilidade exibida ao cliente (regra de negócio V2).</li>
+  <li>É uma "promessa" de que o pedido foi aceito e os itens estão anotados.</li>
+  <li>Verificação de disponibilidade real: <code>physical - paid - locked</code> (locked ≠ reserved). A reserva por si só NÃO entra no cálculo de disponibilidade.</li>
+  <li>Cancelamento libera a reserva.</li>
+  <li>Quando o pagamento é iniciado, a reserva é "promovida" para lock (ou o lock é criado em paralelo, e a reserva permanece como registro).</li>
+</ul>
+
+<h3>Impacto na verificação de estoque no checkout</h3>
+<p><code>montarItens</code> (pedido.mjs:127-139) hoje verifica <code>products.stock</code>. Com V2, precisa verificar a <strong>disponibilidade real</strong> = <code>products.stock - SUM(locked qty)</code> em vez de só <code>products.stock</code>. As reservas NÃO entram nessa conta (por design — a reserva não reduz disponibilidade visível).</p>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<h2 id="s3">03. Onde inserir trava (lock de estoque)</h2>
+
+<div class="card card-accent">
+  <strong>Ponto de inserção:</strong> <code>criarPix()</code> e <code>cobrarCartao()</code> em <code>backend/lib/pagamentos.mjs</code>, <strong>DEPOIS</strong> de <code>guardaPedidoPagavel</code> e <strong>ANTES</strong> de <code>adquirirLockPagamento</code>.
+</div>
+
+<p>Sequência proposta em <code>criarPix</code> (pagamentos.mjs:139-198):</p>
+
+<div style="margin:1rem 0">
+  <div class="flow-step"><span class="flow-num">1</span><div class="flow-content"><code>guardaPedidoPagavel(order)</code> — guard existente: order_status = aguardando-pagamento <span class="badge badge-ok">sem alteração</span></div></div>
+  <div class="flow-step"><span class="flow-num">2</span><div class="flow-content"><code>verificarPricingVersion</code> — guard existente <span class="badge badge-ok">sem alteração</span></div></div>
+  <div class="flow-step"><span class="flow-num">3</span><div class="flow-content"><strong>NOVO: <code>acquireStockLock(orderId)</code></strong> — recalcula disponibilidade, cria lock exclusivo de 15 min <span class="badge badge-warn">novo</span></div></div>
+  <div class="flow-step"><span class="flow-num">4</span><div class="flow-content"><code>adquirirLockPagamento</code> — lock de idempotência do pagamento <span class="badge badge-ok">sem alteração</span></div></div>
+  <div class="flow-step"><span class="flow-num">5</span><div class="flow-content">Gateway call + conclusão <span class="badge badge-ok">sem alteração</span></div></div>
+</div>
+
+<p><strong>Mesmo padrão</strong> para <code>cobrarCartao</code> (pagamentos.mjs:233-303).</p>
+
+<div class="card card-warn">
+  <strong>Atenção:</strong> O <code>payment_lock</code> existente (payment-lock.mjs) é para <strong>idempotência de pagamento</strong> (evitar cobranças duplicadas), NÃO para lock de estoque. São conceitos separados e devem permanecer separados. O stock lock é sobre disponibilidade; o payment lock é sobre concorrência de gateway.
+</div>
+
+<h3>Pontos de entrada no frontend</h3>
+<ul>
+  <li><code>pix-panel.tsx:16</code> — auto-gera Pix no mount via <code>apiFetch("/pagamentos/pix")</code></li>
+  <li><code>pay-now.tsx</code> — botão "Pagar agora" em "Meus pedidos" (orders em <code>aguardando-pagamento</code>)</li>
+  <li><code>card-panel.tsx</code> — submissão de cartão</li>
+  <li>Todos passam pelo backend; o lock é adquirido no backend, transparente para o frontend.</li>
+</ul>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<h2 id="s4">04. Schema mínimo necessário</h2>
+
+<h3>Nova tabela: <code>stock_reservations</code></h3>
+
+<div class="overflow-x">
+<pre><code>CREATE TABLE public.stock_reservations (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id        uuid NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  product_id      text NOT NULL REFERENCES products(id),
+  qty             int NOT NULL CHECK (qty > 0),
+  type            text NOT NULL CHECK (type IN ('reservation', 'lock')),
+  status          text NOT NULL DEFAULT 'active'
+                  CHECK (status IN ('active', 'released', 'converted', 'expired')),
+  expires_at      timestamptz,          -- NULL para reserva, NOW()+TTL para lock
+  converted_at    timestamptz,          -- quando virou venda definitiva
+  released_at     timestamptz,          -- quando liberado (cancel/expire)
+  created_at      timestamptz NOT NULL DEFAULT now()
+);
+
+-- Índices para queries frequentes
+CREATE INDEX stock_res_order_idx ON stock_reservations (order_id);
+CREATE INDEX stock_res_product_active_idx ON stock_reservations (product_id)
+  WHERE status = 'active';
+CREATE INDEX stock_res_expires_idx ON stock_reservations (expires_at)
+  WHERE status = 'active' AND type = 'lock' AND expires_at IS NOT NULL;</code></pre>
+</div>
+
+<h3>Nova config em <code>ccm_configs</code></h3>
+
+<div class="overflow-x">
+<pre><code>INSERT INTO ccm_configs (key, scope, value) VALUES
+  ('stock_lock_ttl_minutes', 'global', '15')
+ON CONFLICT (key, scope, COALESCE(scope_ref, '')) DO NOTHING;</code></pre>
+</div>
+
+<p><strong>NÃO hardcoded.</strong> O TTL de 15 min é lido de <code>ccm_configs</code> em runtime.</p>
+
+<h3>Nenhuma nova coluna em <code>orders</code></h3>
+<p>O estado do lock fica na tabela <code>stock_reservations</code>. A coluna <code>stock_reserved</code> existente permanece (backward compat para o <code>release_order_stock</code> existente) mas seu significado muda: passa a indicar que há reservations/locks ativos (em vez de "stock foi decrementado").</p>
+
+<h3>RLS</h3>
+<div class="overflow-x">
+<pre><code>ALTER TABLE stock_reservations ENABLE ROW LEVEL SECURITY;
+
+-- Somente service_role / RPCs SECURITY DEFINER manipulam
+CREATE POLICY "service only stock_reservations"
+  ON stock_reservations FOR ALL
+  USING (false) WITH CHECK (false);
+
+REVOKE ALL ON stock_reservations FROM anon, authenticated;</code></pre>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<h2 id="s5">05. RPCs / functions necessárias</h2>
+
+<div class="overflow-x">
+<table>
+  <thead>
+    <tr>
+      <th>RPC</th>
+      <th>Chamado por</th>
+      <th>Quando</th>
+      <th>Descrição</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>create_order_atomic_v2</code></td>
+      <td>pedido.mjs</td>
+      <td>Checkout (envio do pedido)</td>
+      <td>Estende a RPC existente: em vez de <code>stock = stock - qty</code>, insere <code>stock_reservations(type='reservation')</code>. Verifica disponibilidade real = <code>stock - locked</code>. Continua atômico + deadlock-safe.</td>
+    </tr>
+    <tr>
+      <td><code>acquire_stock_lock</code></td>
+      <td>pagamentos.mjs</td>
+      <td>Início do pagamento (Pix/Cartão)</td>
+      <td>Para cada item do pedido: verifica disponibilidade real, cria ou promove reservation → lock com <code>expires_at = now() + TTL</code>. Se disponibilidade insuficiente: RAISE EXCEPTION. Atômico, idempotente por order_id.</td>
+    </tr>
+    <tr>
+      <td><code>convert_stock_lock</code></td>
+      <td>pagamentos.mjs</td>
+      <td>Pagamento aprovado</td>
+      <td>Lock → <code>status = 'converted'</code>. Faz <code>products.stock = stock - qty</code> definitivo. Idempotente (ignora se já convertido).</td>
+    </tr>
+    <tr>
+      <td><code>release_stock_reservations</code></td>
+      <td>actions.ts, conta/actions.ts</td>
+      <td>Cancelamento (admin ou cliente)</td>
+      <td>Marca todas as reservations/locks do pedido como <code>'released'</code>. Idempotente. <strong>Não precisa incrementar <code>products.stock</code></strong> porque o stock não foi decrementado.</td>
+    </tr>
+    <tr>
+      <td><code>expire_stock_locks</code></td>
+      <td>Cron / endpoint</td>
+      <td>Periódico (1 min)</td>
+      <td>Locks ativos com <code>expires_at < now()</code> → <code>status = 'expired'</code>. Reserva lógica permanece (o pedido continua existindo).</td>
+    </tr>
+    <tr>
+      <td><code>get_available_stock</code></td>
+      <td>pedido.mjs, frontend</td>
+      <td>Validação, display</td>
+      <td>Retorna <code>products.stock - SUM(qty WHERE status='active' AND type='lock')</code> - <code>SUM(qty WHERE status='converted')</code>. Usado para calcular disponibilidade real.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<h3>Regra de disponibilidade</h3>
+<div class="card card-accent">
+  <strong>disponibilidade = físico − pagos − locked</strong>
+  <p style="margin:0.5rem 0 0;font-size:0.9rem;">Onde: <strong>físico</strong> = <code>products.stock</code> atual; <strong>pagos</strong> = locks já convertidos (stock já decrementado); <strong>locked</strong> = locks ativos (expires_at no futuro). <strong>Reservas NÃO entram na conta</strong> (por design — não reduzem disponibilidade visível).</p>
+  <p style="margin:0.5rem 0 0;font-size:0.9rem;">Na prática, como <code>convert_stock_lock</code> já faz <code>stock = stock - qty</code>, a fórmula simplificada é: <strong>disponibilidade = products.stock − SUM(locked ativos)</strong>.</p>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<h2 id="s6">06. Estratégia de expiração</h2>
+
+<h3>Opções avaliadas</h3>
+
+<div class="overflow-x">
+<table>
+  <thead>
+    <tr>
+      <th>Estratégia</th>
+      <th>Prós</th>
+      <th>Contras</th>
+      <th>Viável?</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>pg_cron</code></td>
+      <td>Nativo do Postgres, preciso</td>
+      <td>Precisa de extensão habilitada no Supabase; não disponível em todos os planos</td>
+      <td><span class="badge badge-warn">verificar</span></td>
+    </tr>
+    <tr>
+      <td>Backend cron endpoint</td>
+      <td>Não depende do DB; já temos padrão com outbox</td>
+      <td>Precisa de scheduler externo (cron do SO, Railway cron, etc.)</td>
+      <td><span class="badge badge-ok">sim</span></td>
+    </tr>
+    <tr>
+      <td>Lazy expiration</td>
+      <td>Zero infra extra</td>
+      <td>Lock pode ficar ativo "fantasma" até alguém consultar</td>
+      <td><span class="badge badge-ok">complementar</span></td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<h3>Recomendação: Híbrido (backend cron + lazy)</h3>
+<div class="card card-accent">
+  <ol>
+    <li><strong>Lazy check</strong> em cada <code>acquire_stock_lock</code>: antes de calcular disponibilidade, a RPC faz <code>UPDATE stock_reservations SET status = 'expired' WHERE type = 'lock' AND status = 'active' AND expires_at < now()</code>. Custo zero, garante consistência no momento crítico.</li>
+    <li><strong>Backend endpoint</strong> <code>POST /api/stock/expire-locks</code>: chama <code>expire_stock_locks()</code>. Roda a cada 1 min via cron do SO da VPS (onde já roda o backend Express) ou via scheduler do Railway/Vercel.</li>
+    <li><strong>cleanupOrders</strong> (já existente): ao cancelar pedidos expirados, também libera reservas/locks.</li>
+  </ol>
+</div>
+
+<p>O padrão de polling já existe no projeto: <code>backend/routes/outbox.mjs</code> expõe <code>GET /api/outbox</code> que o multigiro-wpp consulta. O endpoint de expiração de locks segue o mesmo padrão — uma rota que o scheduler externo chama.</p>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<h2 id="s7">07. Impacto no fluxo atual</h2>
+
+<div class="overflow-x">
+<table>
+  <thead>
+    <tr>
+      <th>Arquivo</th>
+      <th>Função</th>
+      <th>Alteração</th>
+      <th>Risco</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>0032 (SQL)</code></td>
+      <td><code>create_order_atomic</code></td>
+      <td>Nova migration estende: troca decremento hard por INSERT em stock_reservations</td>
+      <td><span class="badge badge-warn">médio</span></td>
+    </tr>
+    <tr>
+      <td><code>pedido.mjs</code></td>
+      <td><code>montarItens</code></td>
+      <td>Validação de stock: consultar disponibilidade real (stock − locked) em vez de <code>products.stock</code> cru</td>
+      <td><span class="badge badge-warn">médio</span></td>
+    </tr>
+    <tr>
+      <td><code>pagamentos.mjs</code></td>
+      <td><code>criarPix</code></td>
+      <td>Adicionar <code>acquireStockLock(orderId)</code> antes do <code>adquirirLockPagamento</code></td>
+      <td><span class="badge badge-danger">alto</span></td>
+    </tr>
+    <tr>
+      <td><code>pagamentos.mjs</code></td>
+      <td><code>cobrarCartao</code></td>
+      <td>Mesmo: <code>acquireStockLock</code> antes do payment lock</td>
+      <td><span class="badge badge-danger">alto</span></td>
+    </tr>
+    <tr>
+      <td><code>pagamentos.mjs</code></td>
+      <td><code>confirmarPedidoPago</code></td>
+      <td>Adicionar <code>convert_stock_lock</code> para dedução definitiva</td>
+      <td><span class="badge badge-warn">médio</span></td>
+    </tr>
+    <tr>
+      <td><code>admin/actions.ts</code></td>
+      <td><code>cancelOrder</code></td>
+      <td>Adicionar <code>release_stock_reservations</code> (substitui/complementa <code>release_order_stock</code>)</td>
+      <td><span class="badge badge-ok">baixo</span></td>
+    </tr>
+    <tr>
+      <td><code>conta/actions.ts</code></td>
+      <td><code>cancelSelfOrder</code></td>
+      <td>Mesmo: liberar reservas/locks</td>
+      <td><span class="badge badge-ok">baixo</span></td>
+    </tr>
+    <tr>
+      <td><code>0049 (SQL)</code></td>
+      <td><code>customer_cancel_order</code></td>
+      <td>Liberar stock_reservations em vez de (ou além de) incrementar <code>products.stock</code></td>
+      <td><span class="badge badge-warn">médio</span></td>
+    </tr>
+    <tr>
+      <td><code>admin/actions.ts</code></td>
+      <td><code>cleanupOrders</code></td>
+      <td>Liberar reservas/locks de pedidos expirados</td>
+      <td><span class="badge badge-ok">baixo</span></td>
+    </tr>
+    <tr>
+      <td><code>outbox.mjs</code></td>
+      <td>—</td>
+      <td>Nova rota <code>/api/stock/expire-locks</code></td>
+      <td><span class="badge badge-ok">baixo</span></td>
+    </tr>
+    <tr>
+      <td><code>pix-panel.tsx</code></td>
+      <td>auto-generate</td>
+      <td>Tratar novo erro "stock_lock_failed" (exibir toast + sugerir retry)</td>
+      <td><span class="badge badge-ok">baixo</span></td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<h3>O que NÃO muda</h3>
+<ul>
+  <li><code>payment-lock.mjs</code> — intocado (é para idempotência de pagamento, não estoque)</li>
+  <li><code>create_supplier_requests_for_order</code> — intocado (continua criando requests para todos os itens por enquanto; split CCM-stock vs. supplier é Bloco 2)</li>
+  <li><code>check_order_request_gate</code> — intocado</li>
+  <li><code>create_official_pos_from_requests</code> — intocado</li>
+  <li>Frontend de checkout (<code>checkout-form.tsx</code>) — intocado (já não tem pagamento)</li>
+  <li>Success page — intocada</li>
+  <li>Timeline, shipments, delivery promise — intocados</li>
+</ul>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<h2 id="s8">08. Riscos de regressão</h2>
+
+<div class="card card-danger">
+  <strong>Risco CRÍTICO: E2E WJ8848</strong>
+  <p style="margin:0.5rem 0 0;font-size:0.9rem;">O E2E validado testa: checkout → supplier_request → confirmação → pagamento → PO oficial. A mudança no <code>create_order_atomic</code> (troca de decremento hard por reserva) pode quebrar esse fluxo se a semântica de <code>stock_reserved</code> mudar sem atualizar todos os pontos que a leem.</p>
+  <p style="margin:0.5rem 0 0;font-size:0.9rem;"><strong>Mitigação:</strong> Manter <code>stock_reserved = true</code> na criação do pedido. A flag continua significando "este pedido tem reserva ativa". Os pontos que checam ela (<code>release_order_stock</code>, <code>customer_cancel_order</code>) são atualizados para liberar via <code>stock_reservations</code> em vez de incrementar <code>products.stock</code>.</p>
+</div>
+
+<div class="card card-warn">
+  <strong>Risco MÉDIO: Concorrência de locks</strong>
+  <p style="margin:0.5rem 0 0;font-size:0.9rem;">Cenário do spec: 200 pedidos concorrentes disputando 50 unidades → exatamente 50 devem conseguir lock/venda. O <code>SELECT ... FOR UPDATE</code> no produto serializa os acessos, mas a janela entre verificar disponibilidade e criar o lock deve ser atômica (tudo dentro de uma única transação SQL, como já é no <code>create_order_atomic</code>).</p>
+  <p style="margin:0.5rem 0 0;font-size:0.9rem;"><strong>Mitigação:</strong> <code>acquire_stock_lock</code> usa <code>FOR UPDATE</code> nos produtos + verficação + INSERT na mesma transação. Sem race condition.</p>
+</div>
+
+<div class="card card-warn">
+  <strong>Risco MÉDIO: Lock expirado durante pagamento</strong>
+  <p style="margin:0.5rem 0 0;font-size:0.9rem;">Se o gateway demora >15 min, o lock expira enquanto o pagamento está em andamento. Outro pedido pode travar as mesmas unidades. Ambos são confirmados → sobrevenda.</p>
+  <p style="margin:0.5rem 0 0;font-size:0.9rem;"><strong>Mitigação:</strong> <code>convert_stock_lock</code> deve verificar que o lock ainda é do pedido correto. Se expirou e as unidades já foram vendidas, o pagamento é confirmado (dinheiro entrou), mas um alerta é gerado para o admin resolver manualmente (raro: Pix expira em 30 min, cartão confirma em segundos).</p>
+</div>
+
+<h3>Outros riscos menores</h3>
+<ul>
+  <li><strong>Estoque NULL (ilimitado):</strong> Produtos sem <code>products.stock</code> (NULL) não devem criar reservations/locks. A RPC deve ignorar itens com stock NULL.</li>
+  <li><strong>Pedido guest (sem login):</strong> Funciona igual — reserva/lock são por order_id, não por profile_id.</li>
+  <li><strong>Reopen de pedido cancelado:</strong> <code>reserve_order_stock</code> (existente) precisa ser adaptada para recriar reservations.</li>
+  <li><strong>Dupla aquisição de lock:</strong> Se o cliente abre Pix, fecha a aba, e abre de novo antes dos 15 min: o lock existente deve ser reutilizado (idempotência por order_id).</li>
+</ul>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<h2 id="s9">09. Testes necessários</h2>
+
+<div class="overflow-x">
+<table>
+  <thead>
+    <tr>
+      <th>#</th>
+      <th>Cenário</th>
+      <th>Tipo</th>
+      <th>Resultado esperado</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td style="font-variant-numeric:tabular-nums">T1</td><td>Criar pedido com itens com stock → reserva criada</td><td>Unit</td><td>stock_reservations criadas, products.stock inalterado</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T2</td><td>Criar pedido com itens stock NULL → sem reserva</td><td>Unit</td><td>Nenhuma row em stock_reservations para esses itens</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T3</td><td>Iniciar pagamento → lock adquirido</td><td>Unit</td><td>Lock ativo com expires_at = now + TTL; disponibilidade reduzida</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T4</td><td>Lock idempotente: segundo pedido mesmo order → reutiliza lock</td><td>Unit</td><td>Sem erro, retorna lock existente</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T5</td><td>Lock sem disponibilidade: 50 unidades, 50 já locked</td><td>Unit</td><td>Erro <code>stock_lock_failed</code></td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T6</td><td>Pagamento aprovado → lock convertido, stock decrementado</td><td>Unit</td><td>status='converted', products.stock -= qty</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T7</td><td>Convert idempotente: chamar duas vezes</td><td>Unit</td><td>Segunda chamada é noop</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T8</td><td>Lock expirado → unidades liberadas</td><td>Unit</td><td>status='expired', disponibilidade restaurada</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T9</td><td>Cancelamento admin → reserva + lock liberados</td><td>Unit</td><td>status='released'</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T10</td><td>Cancelamento cliente → reserva + lock liberados</td><td>Unit</td><td>status='released'</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T11</td><td>Expire cron → locks expirados em batch</td><td>Unit</td><td>Todos locks com expires_at < now → expired</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T12</td><td>Disponibilidade = stock − locked − converted-not-yet-decremented</td><td>Unit</td><td>Fórmula correta</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T13</td><td><strong>Concorrência: 200 pedidos × 50 unidades</strong></td><td>Concurrency</td><td>Exatamente 50 locks adquiridos, 150 rejeitados</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T14</td><td>Lock expira → retry adquire lock</td><td>Integration</td><td>Segundo pagamento com sucesso após expiração</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T15</td><td>TTL configurável via ccm_configs</td><td>Config</td><td>Alterar config → próximo lock usa novo TTL</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T16</td><td>E2E: checkout completo V1 (regressão)</td><td>E2E</td><td>Fluxo existente funciona igual</td></tr>
+    <tr><td style="font-variant-numeric:tabular-nums">T17</td><td>E2E: checkout → pagamento → confirmação com lock</td><td>E2E</td><td>Fluxo completo V2 funciona</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Estimativa: ~17 cenários de teste, em <code>ccm-etapa1/test/stock-reservation.test.ts</code> (node:test) + testes de concorrência (podem precisar de vitest para paralelismo).</p>
+
+<!-- ═══════════════════════════════════════════════════════════════════════ -->
+<h2 id="s10">10. Plano de implementação em etapas pequenas</h2>
+
+<p>Cada etapa é <strong>autossuficiente</strong>: typecheck + build + testes passam ao final de cada uma. Nenhuma etapa quebra o fluxo existente.</p>
+
+<div style="display:grid;gap:1.5rem;margin-top:1rem;">
+
+  <div class="card">
+    <div class="etapa-header"><span class="etapa-num">1</span><div><strong>Migration: schema + configs + RPCs</strong></div></div>
+    <ul style="margin:0.5rem 0 0;font-size:0.9rem;">
+      <li>Nova migration <code>0060_stock_reservations.sql</code></li>
+      <li>Tabela <code>stock_reservations</code> + índices + RLS</li>
+      <li>Config <code>stock_lock_ttl_minutes = 15</code> em <code>ccm_configs</code></li>
+      <li>RPC stubs: <code>acquire_stock_lock</code>, <code>convert_stock_lock</code>, <code>release_stock_reservations</code>, <code>expire_stock_locks</code></li>
+      <li><strong>Nenhum RPC existente alterado.</strong> <code>create_order_atomic</code> permanece igual.</li>
+      <li>Validação: aplicar no Supabase DEV, conferir tabelas</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="etapa-header"><span class="etapa-num">2</span><div><strong>Implementar RPCs completos</strong></div></div>
+    <ul style="margin:0.5rem 0 0;font-size:0.9rem;">
+      <li><code>acquire_stock_lock(p_order_id)</code>: lê itens do pedido, <code>FOR UPDATE</code> nos produtos, calcula disponibilidade, insere locks, retorna ok/erro</li>
+      <li><code>convert_stock_lock(p_order_id)</code>: lock → converted, <code>products.stock -= qty</code>, idempotente</li>
+      <li><code>release_stock_reservations(p_order_id)</code>: active → released, idempotente</li>
+      <li><code>expire_stock_locks()</code>: batch expire de locks vencidos</li>
+      <li>Testes T3-T8, T11-T15</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="etapa-header"><span class="etapa-num">3</span><div><strong>Estender <code>create_order_atomic</code>: reserva em vez de decremento</strong></div></div>
+    <ul style="margin:0.5rem 0 0;font-size:0.9rem;">
+      <li>Nova versão da RPC: troca <code>UPDATE products SET stock = stock - qty</code> por <code>INSERT INTO stock_reservations(type='reservation')</code></li>
+      <li>Mantém <code>FOR UPDATE</code> + verificação de disponibilidade real (stock − locked)</li>
+      <li>Mantém <code>stock_reserved = true</code> no pedido</li>
+      <li>Atualizar <code>montarItens</code> para verificar disponibilidade real</li>
+      <li>Testes T1, T2, T16 (regressão)</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="etapa-header"><span class="etapa-num">4</span><div><strong>Integrar lock no pagamento</strong></div></div>
+    <ul style="margin:0.5rem 0 0;font-size:0.9rem;">
+      <li>Em <code>criarPix()</code>: chamar <code>acquire_stock_lock</code> antes do <code>adquirirLockPagamento</code></li>
+      <li>Em <code>cobrarCartao()</code>: mesmo</li>
+      <li>Tratar erro <code>stock_lock_failed</code>: retornar HTTP 409 com mensagem amigável</li>
+      <li>Frontend: <code>pix-panel.tsx</code> e <code>card-panel.tsx</code> tratam 409 como "Estoque indisponível, tente novamente"</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="etapa-header"><span class="etapa-num">5</span><div><strong>Converter lock em venda + cancelamento</strong></div></div>
+    <ul style="margin:0.5rem 0 0;font-size:0.9rem;">
+      <li>Em <code>confirmarPedidoPago()</code>: chamar <code>convert_stock_lock</code></li>
+      <li>Atualizar <code>cancel_order_full</code> e <code>customer_cancel_order</code>: chamar <code>release_stock_reservations</code></li>
+      <li>Atualizar <code>cleanupOrders</code>: liberar reservas/locks de pedidos expirados</li>
+      <li>Testes T6, T7, T9, T10</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="etapa-header"><span class="etapa-num">6</span><div><strong>Endpoint de expiração + testes de concorrência</strong></div></div>
+    <ul style="margin:0.5rem 0 0;font-size:0.9rem;">
+      <li>Nova rota <code>POST /api/stock/expire-locks</code></li>
+      <li>Teste T13 (200 pedidos × 50 unidades concorrentes)</li>
+      <li>Teste T14 (retry após expiração)</li>
+      <li>Teste T17 (E2E completo com lock)</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="etapa-header"><span class="etapa-num">7</span><div><strong>Validação final</strong></div></div>
+    <ul style="margin:0.5rem 0 0;font-size:0.9rem;">
+      <li><code>npm run typecheck</code></li>
+      <li><code>npm test</code> (434+ testes node:test)</li>
+      <li><code>npx vitest run</code> (388 testes)</li>
+      <li><code>npm run build</code></li>
+      <li>Browser E2E: checkout completo com Supabase DEV</li>
+    </ul>
+  </div>
+
+</div>
+
+<hr>
+
+<div class="card" style="margin-top:2rem;">
+  <strong>Status:</strong> <span class="badge badge-info">auditoria concluída — aguardando aprovação do plano</span>
+  <p style="margin:0.5rem 0 0;font-size:0.9rem;">Nenhum código foi alterado. Próximo passo: aprovar (ou ajustar) este plano. Implementação começa apenas após aprovação.</p>
+</div>

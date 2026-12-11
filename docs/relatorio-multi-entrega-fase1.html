@@ -1,0 +1,373 @@
+<title>Multi-Entrega Fase 1</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+  :root {
+    --bg: #fafbfc;
+    --fg: #1a1d23;
+    --fg-soft: #5a6170;
+    --accent: #0060c8;
+    --accent-soft: #e8f0fb;
+    --surface: #ffffff;
+    --border: #e2e5ea;
+    --green: #16a34a;
+    --green-soft: #dcfce7;
+    --yellow: #ca8a04;
+    --yellow-soft: #fef9c3;
+    --red: #dc2626;
+    --red-soft: #fee2e2;
+    --navy: #0a3f94;
+    --code-bg: #f1f3f5;
+    --font-body: 'Inter', system-ui, sans-serif;
+    --font-heading: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #0f1117; --fg: #e4e6ea; --fg-soft: #8b90a0; --accent: #5b9cf5; --accent-soft: #1a2a44;
+    --surface: #181b22; --border: #2a2d36; --green: #4ade80; --green-soft: #14291e;
+    --yellow: #facc15; --yellow-soft: #2a2510; --red: #f87171; --red-soft: #2d1a1a;
+    --navy: #7db4f5; --code-bg: #1e2028; color-scheme: dark;
+  }}
+  :root[data-theme="dark"] {
+    --bg: #0f1117; --fg: #e4e6ea; --fg-soft: #8b90a0; --accent: #5b9cf5; --accent-soft: #1a2a44;
+    --surface: #181b22; --border: #2a2d36; --green: #4ade80; --green-soft: #14291e;
+    --yellow: #facc15; --yellow-soft: #2a2510; --red: #f87171; --red-soft: #2d1a1a;
+    --navy: #7db4f5; --code-bg: #1e2028; color-scheme: dark;
+  }
+  body {
+    background: var(--bg); color: var(--fg); font-family: var(--font-body);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 2rem;
+    line-height: 1.6; max-width: 920px; margin: 0 auto;
+  }
+  h1, h2, h3 { font-family: var(--font-heading); text-wrap: balance; line-height: 1.2; }
+  h1 { font-size: 2rem; font-weight: 700; color: var(--navy); margin: 0 0 0.5rem; }
+  h2 { font-size: 1.35rem; font-weight: 700; color: var(--accent); margin: 2.5rem 0 1rem; padding-bottom: 0.5rem; border-bottom: 2px solid var(--border); }
+  h3 { font-size: 1.05rem; font-weight: 600; color: var(--fg); margin: 1.5rem 0 0.5rem; }
+  p { margin: 0.5rem 0; }
+  .subtitle { color: var(--fg-soft); font-size: 0.95rem; margin-bottom: 2rem; }
+  .badge { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.6rem; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .badge-green { background: var(--green-soft); color: var(--green); }
+  .badge-yellow { background: var(--yellow-soft); color: var(--yellow); }
+  .badge-red { background: var(--red-soft); color: var(--red); }
+  .badge-blue { background: var(--accent-soft); color: var(--accent); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; margin: 1rem 0; }
+  .card-header { font-family: var(--font-heading); font-weight: 700; font-size: 0.95rem; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.5rem; }
+  code, .mono { font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; font-size: 0.85em; background: var(--code-bg); padding: 0.15em 0.4em; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: 1rem; border-radius: 8px; overflow-x: auto; font-size: 0.82rem; line-height: 1.5; margin: 0.75rem 0; }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 0.75rem 0; }
+  th { text-align: left; font-weight: 600; color: var(--fg-soft); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.5rem 0.75rem; border-bottom: 2px solid var(--border); }
+  td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .file-path { color: var(--accent); font-weight: 500; }
+  ul, ol { padding-left: 1.5rem; margin: 0.5rem 0; }
+  li { margin: 0.3rem 0; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; text-align: center; }
+  .stat-value { font-family: var(--font-heading); font-size: 1.8rem; font-weight: 700; color: var(--navy); }
+  .stat-label { font-size: 0.75rem; color: var(--fg-soft); margin-top: 0.25rem; }
+  .flow { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 1rem 0; }
+  .flow-step { background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 0.8rem; padding: 0.4rem 0.8rem; border-radius: 8px; white-space: nowrap; }
+  .flow-arrow { color: var(--fg-soft); font-size: 1.2rem; }
+  .toc { list-style: none; padding: 0; columns: 2; column-gap: 2rem; }
+  .toc li { padding: 0.25rem 0; font-size: 0.9rem; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  @media (max-width: 600px) {
+    h1 { font-size: 1.5rem; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .toc { columns: 1; }
+    table { font-size: 0.78rem; }
+    td, th { padding: 0.4rem 0.5rem; }
+  }
+</style>
+
+<h1>Multi-Entrega Fase 1 — Relatório Final</h1>
+<p class="subtitle">CCM · Order Shipments · 17 Nov 2026</p>
+
+<div class="stats">
+  <div class="stat"><div class="stat-value">15</div><div class="stat-label">Arquivos alterados</div></div>
+  <div class="stat"><div class="stat-value">3</div><div class="stat-label">Arquivos criados</div></div>
+  <div class="stat"><div class="stat-value">32</div><div class="stat-label">Testes passando</div></div>
+  <div class="stat"><div class="stat-value">0</div><div class="stat-label">Erros de tipo</div></div>
+</div>
+
+<nav>
+  <h3>Índice</h3>
+  <ol class="toc">
+    <li><a href="#migration">1. Migration</a></li>
+    <li><a href="#architecture">2. Arquitetura</a></li>
+    <li><a href="#files">3. Arquivos alterados</a></li>
+    <li><a href="#tests">4. Resultados dos testes</a></li>
+    <li><a href="#screens">5. Telas afetadas</a></li>
+    <li><a href="#flow">6. Fluxo E2E</a></li>
+    <li><a href="#risks">7. Riscos e gaps</a></li>
+  </ol>
+</nav>
+
+<h2 id="migration">1. Migration 0032: order_shipments</h2>
+
+<div class="card">
+  <div class="card-header">
+    <span class="badge badge-green">✓ Escrita</span>
+    <span class="badge badge-yellow">⏳ Não aplicada</span>
+    <code>supabase/migrations/0032_order_shipments.sql</code>
+  </div>
+  <p>Contém toda a infraestrutura SQL para multi-entrega:</p>
+  <ol>
+    <li><strong>Tabela <code>order_shipments</code></strong> — id, order_id, sequence, status (check: 5 valores), delivery_method, available_from, promised_from, promised_to, freight_centavos, tracking_code, carrier, shipped_at, delivered_at, timestamps, unique(order_id, sequence)</li>
+    <li><strong>FK <code>shipment_id</code></strong> em <code>order_items</code> e <code>order_events</code></li>
+    <li><strong>RLS</strong> — service_role full access; authenticated read onde order pertence ao user</li>
+    <li><strong>Backfill</strong> — 1 shipment por pedido existente com mapeamento explícito:
+      <table>
+        <tr><th>order_status</th><th>→ shipment status</th></tr>
+        <tr><td>cancelado</td><td>cancelado</td></tr>
+        <tr><td>separados</td><td>enviado</td></tr>
+        <tr><td>pagos / arquivados</td><td>entregue</td></tr>
+        <tr><td>todos os outros</td><td>preparando</td></tr>
+      </table>
+    </li>
+    <li><strong>RPC <code>create_order_atomic</code></strong> — estendida com <code>p_shipments jsonb DEFAULT NULL</code> (backward compat)</li>
+  </ol>
+</div>
+
+<h2 id="architecture">2. Arquitetura Final</h2>
+
+<h3>Autoridade de cada dado</h3>
+<table>
+  <tr><th>Dado</th><th>Autoridade</th><th>Onde</th></tr>
+  <tr><td>Estimativa de entrega (prévia)</td><td>Frontend</td><td><code>computeItemEstimate()</code></td></tr>
+  <tr><td>Promessa de entrega (snapshot)</td><td>Backend</td><td><code>order_shipments.promised_from/to</code></td></tr>
+  <tr><td>Composição dos shipments</td><td>Backend</td><td><code>computeShipments()</code> em pedido.mjs</td></tr>
+  <tr><td>Frete total</td><td>Backend</td><td><code>orders.freight_centavos</code></td></tr>
+  <tr><td>Rateio de frete</td><td>Backend</td><td><code>order_shipments.freight_centavos</code></td></tr>
+  <tr><td>supplier_id</td><td>Backend</td><td>Apenas admin; NUNCA público</td></tr>
+</table>
+
+<h3>Fluxo completo</h3>
+<div class="flow">
+  <span class="flow-step">Product Page</span><span class="flow-arrow">→</span>
+  <span class="flow-step">computeItemEstimate()</span><span class="flow-arrow">→</span>
+  <span class="flow-step">Cart (grupos visuais)</span><span class="flow-arrow">→</span>
+  <span class="flow-step">Checkout (prévia)</span><span class="flow-arrow">→</span>
+  <span class="flow-step">POST /criar-pedido</span><span class="flow-arrow">→</span>
+  <span class="flow-step">computeShipments()</span><span class="flow-arrow">→</span>
+  <span class="flow-step">create_order_atomic</span><span class="flow-arrow">→</span>
+  <span class="flow-step">Snapshot imutável</span>
+</div>
+
+<h3>Regras de agrupamento</h3>
+<div class="card">
+  <ul>
+    <li><strong>Tolerância:</strong> <code>GROUPING_TOLERANCE_BUSINESS_DAYS = 2</code> — dias ÚTEIS, não corridos</li>
+    <li><strong>Chave:</strong> <code>deliveryTo</code> da promessa — NÃO usa supplier_id</li>
+    <li><strong>Sem dados:</strong> <code>promisable = false</code> — NUNCA inventa prazo</li>
+    <li><strong>Frete:</strong> <code>SUM(shipments.freight) == orders.freight</code> — rateio floor + remainder no primeiro</li>
+    <li><strong>Snapshot:</strong> promised_from/to são imutáveis após criação</li>
+  </ul>
+</div>
+
+<h3>Invariante de frete</h3>
+<pre><code>orders.freight_centavos = calcularFrete(deliveryMethod, subtotal, config)
+SUM(order_shipments.freight_centavos) == orders.freight_centavos  -- SEMPRE
+
+Rateio:
+  base = floor(freight / N)
+  remainder = freight - base * N
+  shipment[0].freight = base + remainder
+  shipment[1..N-1].freight = base</code></pre>
+
+<h2 id="files">3. Arquivos Criados e Alterados</h2>
+
+<h3>Criados (3)</h3>
+<table>
+  <tr><th>Arquivo</th><th>Função</th></tr>
+  <tr><td class="file-path">supabase/migrations/0032_order_shipments.sql</td><td>Migration: tabela, FK, RLS, backfill, RPC estendida</td></tr>
+  <tr><td class="file-path">src/lib/delivery-promise.ts</td><td>Funções puras: computeItemPromise, computeItemEstimate, groupItemsByPromise, businessDaysBetween, groupCartLinesForEstimate</td></tr>
+  <tr><td class="file-path">backend/lib/delivery-promise.mjs</td><td>Espelho server-side: computeShipments pipeline completo</td></tr>
+</table>
+
+<h3>Alterados (12)</h3>
+<table>
+  <tr><th>Arquivo</th><th>Mudanças</th></tr>
+  <tr><td class="file-path">backend/lib/pedido.mjs</td><td>+import delivery-promise, +expected_availability_date/stock no SELECT de montarItens, +computeShipments() antes do RPC, +p_shipments passado ao RPC, +shipments na resposta, +erro orphan_items</td></tr>
+  <tr><td class="file-path">src/lib/orders.ts</td><td>+shipment_id em OrderItemRow, +ShipmentStatus type, +SHIPMENT_STATUS map, +OrderShipmentRow interface, +shipmentStatusLabel()</td></tr>
+  <tr><td class="file-path">src/lib/data/orders.ts</td><td>getOrderByCode retorna shipments (query paralela)</td></tr>
+  <tr><td class="file-path">src/lib/admin/data.ts</td><td>adminGetOrder retorna shipments (query paralela)</td></tr>
+  <tr><td class="file-path">src/lib/cart/store.ts</td><td>+expectedAvailabilityDate/stockStatus em CartLine, +toLine captura do Product, +selectDeliveryGroups selector</td></tr>
+  <tr><td class="file-path">src/components/product/shipping-estimate.tsx</td><td>Reescrito: usa computeItemEstimate(), mostra datas reais ou "Disponibilidade a confirmar"</td></tr>
+  <tr><td class="file-path">src/components/product/buy-box.tsx</td><td>Passa expectedAvailabilityDate e stockStatus ao ShippingEstimate</td></tr>
+  <tr><td class="file-path">src/components/cart/cart-page.tsx</td><td>+selectDeliveryGroups, agrupamento visual quando >1 grupo, label "Entrega N" com datas</td></tr>
+  <tr><td class="file-path">src/components/checkout/checkout-form.tsx</td><td>+DeliveryGroupsPreview no ResumoLateral com datas estimadas</td></tr>
+  <tr><td class="file-path">src/components/account/order-detail.tsx</td><td>Reescrito: agrupa itens por shipment_id, mostra status/tracking/datas por entrega, fallback legacy</td></tr>
+  <tr><td class="file-path">src/app/conta/pedidos/[code]/page.tsx</td><td>Desestrutura e passa shipments ao OrderDetail</td></tr>
+  <tr><td class="file-path">src/app/admin/pedidos/[code]/page.tsx</td><td>Desestrutura e passa shipments ao OrderDetail</td></tr>
+</table>
+
+<h3>Testes (1)</h3>
+<table>
+  <tr><th>Arquivo</th><th>Função</th></tr>
+  <tr><td class="file-path">ccm-etapa1/test/delivery-groups.test.ts</td><td>32 testes (A–J + extras): businessDaysBetween, computeItemPromise, grouping, freight rateio, snapshot, legacy, supplier leakage, tolerance, estimate, cart lines</td></tr>
+</table>
+
+<h2 id="tests">4. Resultados dos Testes</h2>
+
+<div class="card">
+  <div class="card-header"><span class="badge badge-green">32/32 pass</span> <span class="badge badge-green">0 fail</span></div>
+  <table>
+    <tr><th>Suite</th><th>Testes</th><th>Status</th></tr>
+    <tr><td>businessDaysBetween</td><td>6</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>computeItemPromise</td><td>6</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>Test A: mesma data → 1 grupo</td><td>1</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>Test B: datas distantes → 2 grupos</td><td>1</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>Test C: frete global, não por grupo</td><td>1</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>Test D: invariante de rateio</td><td>2</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>Test E: CCM stock imediato</td><td>2</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>Test F: supplier-dependent precomputed</td><td>1</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>Test G: snapshot imutável</td><td>1</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>Test I: legacy fallback</td><td>2</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>Test J: sem leakage de supplier</td><td>3</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>Tolerance (business days)</td><td>2</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>computeItemEstimate</td><td>3</td><td><span class="badge badge-green">✓</span></td></tr>
+    <tr><td>groupCartLinesForEstimate</td><td>1</td><td><span class="badge badge-green">✓</span></td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-header"><span class="badge badge-green">✓</span> Validação extra</div>
+  <table>
+    <tr><td><code>npx tsc --noEmit</code></td><td><span class="badge badge-green">0 erros</span></td></tr>
+    <tr><td><code>npm run build</code></td><td><span class="badge badge-green">Build OK</span></td></tr>
+  </table>
+</div>
+
+<h2 id="screens">5. Telas Afetadas</h2>
+
+<h3>Página do Produto — ShippingEstimate</h3>
+<div class="card">
+  <p><strong>Antes:</strong> setTimeout(450ms), leadTimeDays=3 hardcoded, sem dados reais.</p>
+  <p><strong>Depois:</strong> Usa <code>computeItemEstimate(product.expectedAvailabilityDate, product.stockStatus)</code>.</p>
+  <ul>
+    <li>Com data disponível: "Receba entre DD/MM e DD/MM"</li>
+    <li>Com estoque CCM: "Disponível a partir de DD/MM" (imediato)</li>
+    <li>Sem dados: "Disponibilidade a confirmar"</li>
+  </ul>
+</div>
+
+<h3>Carrinho</h3>
+<div class="card">
+  <p><strong>Antes:</strong> Lista flat de itens.</p>
+  <p><strong>Depois:</strong> Quando >1 grupo de entrega:</p>
+  <ul>
+    <li>Banner: "Seu pedido pode chegar em entregas separadas"</li>
+    <li>Itens agrupados em cards "Entrega 1", "Entrega 2" com datas estimadas</li>
+    <li>Quando 1 grupo: layout original preservado</li>
+  </ul>
+</div>
+
+<h3>Checkout</h3>
+<div class="card">
+  <p><strong>Antes:</strong> Lista flat de itens no resumo lateral.</p>
+  <p><strong>Depois:</strong> Componente <code>DeliveryGroupsPreview</code> no resumo lateral quando >1 grupo:</p>
+  <ul>
+    <li>Mostra "Entrega N" com datas e contagem de itens</li>
+    <li>Texto: "Datas definitivas após confirmação do pedido"</li>
+    <li>Payload para o backend: NÃO envia shipments (backend recalcula tudo)</li>
+  </ul>
+</div>
+
+<h3>Detalhe do Pedido (Cliente + Admin)</h3>
+<div class="card">
+  <p><strong>Antes:</strong> Lista flat de itens, sem conceito de entrega.</p>
+  <p><strong>Depois:</strong></p>
+  <ul>
+    <li>Itens agrupados por <code>shipment_id</code></li>
+    <li>Cada grupo: "Entrega N" + badge de status + datas prometidas + rastreio (se houver)</li>
+    <li>1 shipment: header simplificado com datas (se houver)</li>
+    <li>Pedidos legados (sem shipments): renderização original preservada</li>
+  </ul>
+</div>
+
+<h2 id="flow">6. Fluxo E2E — Carrinho Multi-Grupo</h2>
+
+<div class="card">
+  <div class="card-header">Cenário: 3 produtos com datas diferentes</div>
+  <table>
+    <tr><th>Produto</th><th>expected_availability_date</th><th>stock</th><th>Grupo</th></tr>
+    <tr><td>Arroz 5kg</td><td>2026-11-20</td><td>—</td><td>Entrega 1</td></tr>
+    <tr><td>Feijão 1kg</td><td>2026-11-20</td><td>—</td><td>Entrega 1</td></tr>
+    <tr><td>Azeite 500ml</td><td>2026-11-28</td><td>—</td><td>Entrega 2</td></tr>
+  </table>
+
+  <h3>Resultado esperado</h3>
+  <table>
+    <tr><th></th><th>Entrega 1</th><th>Entrega 2</th></tr>
+    <tr><td>Itens</td><td>Arroz, Feijão</td><td>Azeite</td></tr>
+    <tr><td>Promessa</td><td>21/11 a 25/11</td><td>01/12 a 03/12</td></tr>
+    <tr><td>Status inicial</td><td>preparando</td><td>preparando</td></tr>
+  </table>
+
+  <h3>Frete (subtotal &lt; R$799)</h3>
+  <pre><code>Frete total: R$49,90 (4990 centavos)
+Shipments: 2
+base = floor(4990 / 2) = 2495
+remainder = 4990 - 2495*2 = 0
+Entrega 1: R$24,95
+Entrega 2: R$24,95
+SUM = R$49,90 ✓</code></pre>
+</div>
+
+<h2 id="risks">7. Riscos e Gaps Restantes</h2>
+
+<div class="card">
+  <table>
+    <tr><th>#</th><th>Item</th><th>Severidade</th><th>Descrição</th></tr>
+    <tr>
+      <td>1</td>
+      <td>Migration não aplicada</td>
+      <td><span class="badge badge-red">Alta</span></td>
+      <td>A migration 0032 foi escrita mas NÃO aplicada ao Supabase dev. Precisa ser executada via SQL Editor ou <code>supabase db push</code> antes de testar end-to-end com dados reais.</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>WhatsApp não impactado</td>
+      <td><span class="badge badge-blue">Info</span></td>
+      <td>O sistema multigiro-wpp (backend WhatsApp) NÃO é afetado diretamente. Os templates de pedido recebido (pedido_recebido_pesaveis_v3 etc.) não mostram shipments. Quando for relevante: adicionar "Seu pedido será entregue em N entregas" ao template.</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>Admin: edição de shipments</td>
+      <td><span class="badge badge-yellow">Média</span></td>
+      <td>O admin vê os shipments (status, datas, tracking) mas NÃO pode editá-los ainda. Funcionalidade de atualizar status/tracking individual fica para Fase 2.</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td>Consulta pública sem shipments</td>
+      <td><span class="badge badge-yellow">Média</span></td>
+      <td>A rota <code>/acompanhar</code> (consultarPedido no backend) não retorna shipments. O OrderDetail faz fallback gracioso (default <code>shipments = []</code>).</td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <td>Pedidos legados</td>
+      <td><span class="badge badge-green">Baixa</span></td>
+      <td>Backfill cria 1 shipment por pedido existente. Itens ficam com shipment_id preenchido. Frontend faz fallback: 1 shipment → layout simplificado; 0 shipments → layout flat original.</td>
+    </tr>
+    <tr>
+      <td>6</td>
+      <td>Holidays não configurados</td>
+      <td><span class="badge badge-green">Baixa</span></td>
+      <td>As funções aceitam <code>holidays[]</code> mas nenhum feriado é passado atualmente. Para maior precisão, configurar lista de feriados nacionais em site_settings.</td>
+    </tr>
+    <tr>
+      <td>7</td>
+      <td>Sucesso do pedido</td>
+      <td><span class="badge badge-green">Baixa</span></td>
+      <td>A tela de sucesso (<code>/checkout</code> após pagamento) não mostra grupos ainda — mostra apenas o resumo geral. Os grupos ficam visíveis no detalhe do pedido em <code>/conta/pedidos/[code]</code>.</td>
+    </tr>
+  </table>
+</div>
+
+<div class="card" style="border-color: var(--green); border-width: 2px;">
+  <div class="card-header" style="color: var(--green);">Resumo executivo</div>
+  <p>A Fase 1 do multi-entrega está <strong>implementada e validada</strong>: migration escrita, funções puras testadas (32/32), backend wired, frontend atualizado em todas as telas relevantes, typecheck e build OK. Nenhum commit ou push foi feito. Próximo passo: aplicar a migration 0032 ao Supabase dev e testar com dados reais.</p>
+</div>

@@ -386,6 +386,15 @@ export async function getCdPickupInfo(): Promise<CdPickupInfo> {
   };
 }
 
+export async function getGlobalCutoffTime(): Promise<string> {
+  const sb = createPublicClient();
+  if (!sb) return "17:30";
+  const { data } = await sb.from("ccm_configs").select("value").eq("key", "cutoff_time").eq("scope", "global").maybeSingle();
+  const raw = typeof data?.value === "string" ? data.value : JSON.stringify(data?.value ?? "");
+  const clean = raw.replace(/"/g, "").trim();
+  return /^\d{1,2}:\d{2}$/.test(clean) ? clean : "17:30";
+}
+
 /** Vitrines da home: "ofertas", "mais vendidos", "atacado", "novidades", por categoria. */
 export async function getShowcase(kind: "ofertas" | "mais-vendidos" | "atacado" | "novidades" | { category: string }, limit = 10): Promise<Product[]> {
   const all = await loadAllProducts();

@@ -31,6 +31,11 @@ export const config = {
   qrofertasConfigurado: Boolean(env("QROFERTAS_EMAIL") && env("QROFERTAS_PASSWORD")),
   cieloConfigurado: Boolean(env("CIELO_MERCHANT_ID") && env("CIELO_MERCHANT_KEY")),
 
+  sandboxDevProject: "xzvgukvmodlrujnnkfbc",
+  get sandboxEnabled() {
+    return this.pagamentoMock && this.supabaseUrl.includes(this.sandboxDevProject);
+  },
+
   fiscalUniplusEnabled: env("FISCAL_UNIPLUS_ENABLED") === "true",
   uniplusBaseUrl: env("UNIPLUS_BASE_URL"),
   uniplusToken: env("UNIPLUS_TOKEN"),
@@ -40,6 +45,8 @@ export const config = {
   uniplusTipoDocumento: env("UNIPLUS_TIPO_DOCUMENTO"),
   uniplusTimeoutMs: num("UNIPLUS_TIMEOUT_MS", 30000),
   uniplusMaxRetries: num("UNIPLUS_MAX_RETRIES", 3),
+
+  outboxApiKey: env("OUTBOX_API_KEY"),
 };
 
 export function supabaseConfigurado() {

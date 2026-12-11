@@ -1,0 +1,1005 @@
+<title>Auditoria Frete Multi-Entrega</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: single-column document with sticky nav and content sections */
+:root {
+  --bg: #fafaf9;
+  --bg-card: #ffffff;
+  --bg-code: #f3f2ef;
+  --fg: #1c1917;
+  --fg-soft: #57534e;
+  --fg-muted: #a8a29e;
+  --accent: #0060c8;
+  --accent-soft: #e8f0fc;
+  --border: #e7e5e4;
+  --warn: #c2410c;
+  --warn-soft: #fff7ed;
+  --good: #15803d;
+  --good-soft: #f0fdf4;
+  --gap: #dc2626;
+  --gap-soft: #fef2f2;
+  --navy: #0a3f94;
+  --yellow: #f9c400;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1917;
+    --bg-card: #262524;
+    --bg-code: #2e2d2b;
+    --fg: #e7e5e4;
+    --fg-soft: #a8a29e;
+    --fg-muted: #78716c;
+    --accent: #60a5fa;
+    --accent-soft: #1e3a5f;
+    --border: #3d3b39;
+    --warn: #fb923c;
+    --warn-soft: #3b2410;
+    --good: #4ade80;
+    --good-soft: #0f2e1a;
+    --gap: #f87171;
+    --gap-soft: #3b1414;
+    --navy: #93c5fd;
+    --yellow: #fbbf24;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1a1917;
+  --bg-card: #262524;
+  --bg-code: #2e2d2b;
+  --fg: #e7e5e4;
+  --fg-soft: #a8a29e;
+  --fg-muted: #78716c;
+  --accent: #60a5fa;
+  --accent-soft: #1e3a5f;
+  --border: #3d3b39;
+  --warn: #fb923c;
+  --warn-soft: #3b2410;
+  --good: #4ade80;
+  --good-soft: #0f2e1a;
+  --gap: #f87171;
+  --gap-soft: #3b1414;
+  --navy: #93c5fd;
+  --yellow: #fbbf24;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0;
+}
+* { box-sizing: border-box; }
+h1, h2, h3, h4 {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  text-wrap: balance;
+  line-height: 1.2;
+  margin: 0;
+}
+.wrap {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 2rem 0 4rem;
+}
+.header {
+  border-bottom: 3px solid var(--navy);
+  padding-bottom: 1.5rem;
+  margin-bottom: 2rem;
+}
+.header h1 { font-size: 1.8rem; color: var(--navy); }
+.header .sub { color: var(--fg-soft); font-size: 0.85rem; margin-top: 0.3rem; }
+.badge {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.2em 0.6em;
+  border-radius: 4px;
+  margin-right: 0.4em;
+}
+.badge-audit { background: var(--accent-soft); color: var(--accent); }
+.badge-gap { background: var(--gap-soft); color: var(--gap); }
+.badge-ok { background: var(--good-soft); color: var(--good); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); }
+.badge-decision { background: #fef9c3; color: #854d0e; }
+
+nav.toc {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem 1.2rem;
+  margin-bottom: 2rem;
+}
+nav.toc summary {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  color: var(--fg);
+}
+nav.toc ol { margin: 0.6rem 0 0; padding-left: 1.4em; }
+nav.toc li { margin: 0.25rem 0; font-size: 0.85rem; }
+nav.toc a { color: var(--accent); text-decoration: none; }
+nav.toc a:hover { text-decoration: underline; }
+
+section { margin-bottom: 2.5rem; }
+section > h2 {
+  font-size: 1.3rem;
+  color: var(--navy);
+  border-bottom: 2px solid var(--border);
+  padding-bottom: 0.4rem;
+  margin-bottom: 1rem;
+}
+h3 { font-size: 1.05rem; margin: 1.2rem 0 0.5rem; color: var(--fg); }
+h4 { font-size: 0.9rem; margin: 0.8rem 0 0.3rem; color: var(--fg-soft); }
+
+p { margin: 0 0 0.8rem; }
+ul, ol { margin: 0 0 0.8rem; padding-left: 1.4em; }
+li { margin: 0.2rem 0; }
+
+code {
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-size: 0.82em;
+  background: var(--bg-code);
+  padding: 0.15em 0.4em;
+  border-radius: 3px;
+}
+pre {
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.8rem 1rem;
+  overflow-x: auto;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  margin: 0.6rem 0 1rem;
+}
+pre code { background: none; padding: 0; }
+
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem 1.2rem;
+  margin: 0.8rem 0;
+}
+.card-title {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 0.5rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  margin: 0.8rem 0;
+}
+th, td {
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+th { font-weight: 600; color: var(--fg-soft); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+td code { font-size: 0.78rem; }
+
+.file { color: var(--accent); font-family: 'SF Mono', monospace; font-size: 0.82em; }
+.verdict { font-weight: 600; }
+.verdict-gap { color: var(--gap); }
+.verdict-ok { color: var(--good); }
+.verdict-partial { color: var(--warn); }
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+@media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
+
+.flow-row {
+  display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;
+  font-size: 0.85rem; margin: 0.5rem 0;
+}
+.flow-box {
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.3rem 0.7rem;
+  font-weight: 500;
+}
+.flow-arrow { color: var(--fg-muted); font-size: 1.1rem; }
+
+.screen-audit { counter-reset: screen; }
+.screen-item {
+  counter-increment: screen;
+  padding: 0.8rem 1rem;
+  border-left: 3px solid var(--border);
+  margin: 0.6rem 0;
+  background: var(--bg-card);
+  border-radius: 0 6px 6px 0;
+}
+.screen-item::before {
+  content: counter(screen) ". ";
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 700;
+  color: var(--fg-muted);
+}
+.screen-name {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.decision-box {
+  background: #fef9c3;
+  border: 1px solid #fde68a;
+  border-radius: 6px;
+  padding: 0.7rem 1rem;
+  margin: 0.6rem 0;
+  font-size: 0.9rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .decision-box { background: #3b3410; border-color: #5a4f1a; }
+}
+:root[data-theme="dark"] .decision-box { background: #3b3410; border-color: #5a4f1a; }
+</style>
+
+<div class="wrap">
+  <div class="header">
+    <h1>Auditoria: Frete, Prazo e Multi-Entrega</h1>
+    <div class="sub">CCM &middot; Central de Compras Multigiro &middot; 2026-11-17 &middot; <span class="badge badge-audit">Somente Auditoria</span></div>
+  </div>
+
+  <nav class="toc">
+    <details open>
+      <summary>Sumário</summary>
+      <ol>
+        <li><a href="#q1">Q1 &ndash; Frete CCM→Cliente hoje</a></li>
+        <li><a href="#q2">Q2 &ndash; Frete Fornecedor→CCM hoje</a></li>
+        <li><a href="#q3">Q3 &ndash; Conceito de &ldquo;grupo de entrega&rdquo;</a></li>
+        <li><a href="#q4">Q4 &ndash; Prazo de entrega ao cliente</a></li>
+        <li><a href="#q5">Q5 &ndash; Tabela orders e order_items</a></li>
+        <li><a href="#q6">Q6 &ndash; Lógica de frete no backend</a></li>
+        <li><a href="#q7">Q7 &ndash; Lógica de frete no frontend</a></li>
+        <li><a href="#q8">Q8 &ndash; Simulador de frete (produto)</a></li>
+        <li><a href="#q9">Q9 &ndash; Ciclo de compra e disponibilidade</a></li>
+        <li><a href="#q10">Q10 &ndash; Configurações admin de frete</a></li>
+        <li><a href="#screens">Auditoria tela a tela</a></li>
+        <li><a href="#architecture">Proposta de arquitetura</a></li>
+        <li><a href="#tables">Mudanças em tabelas</a></li>
+        <li><a href="#files">Mudanças em arquivos</a></li>
+        <li><a href="#decisions">Decisões de política necessárias</a></li>
+        <li><a href="#risks">Riscos e sequenciamento</a></li>
+      </ol>
+    </details>
+  </nav>
+
+  <!-- ================================================================== -->
+  <section id="q1">
+    <h2>Q1 &ndash; Como funciona o frete CCM→Cliente hoje?</h2>
+    <p><span class="badge badge-ok">Funcional</span> <span class="badge badge-warn">Muito simplificado</span></p>
+    <p>O frete cobrado do cliente é uma <strong>tarifa fixa global</strong> com isenção acima de um limiar. Não depende de CEP, peso, volume, fornecedor ou quantidade de itens.</p>
+    <div class="card">
+      <div class="card-title">Regra atual</div>
+      <ul>
+        <li><code>delivery_method === "pickup"</code> → frete = R$0,00 (retirada no CD)</li>
+        <li>Subtotal do pedido &ge; <strong>R$799,00</strong> → frete grátis (<code>rule: "free-shipping"</code>)</li>
+        <li>Caso contrário → <strong>R$49,90</strong> fixo (<code>rule: "flat"</code>)</li>
+      </ul>
+    </div>
+    <h3>Fonte de verdade</h3>
+    <table>
+      <tr><th>Camada</th><th>Arquivo</th><th>Função</th></tr>
+      <tr><td>Backend (autoridade)</td><td class="file">backend/lib/precos.mjs</td><td><code>calcularFrete()</code> &mdash; recebe <code>{deliveryMethod, subtotalCentavos, frete}</code></td></tr>
+      <tr><td>Frontend (exibição)</td><td class="file">src/lib/shipping.ts</td><td>Constantes <code>FREE_SHIPPING_FROM_CENTAVOS</code>, <code>STANDARD_SHIPPING_CENTAVOS</code></td></tr>
+      <tr><td>Contexto React</td><td class="file">src/lib/shipping-context.tsx</td><td><code>ShippingProvider</code> distribui config global</td></tr>
+      <tr><td>Admin override</td><td class="file">site_settings.frete</td><td><code>freeShippingFromCentavos</code>, <code>flatCentavos</code>, <code>pickupEnabled</code></td></tr>
+    </table>
+    <p><span class="verdict verdict-gap">GAP:</span> Nenhuma diferenciação por fornecedor, produto, peso, volume ou CEP. Um pedido com 1 item de R$50 e outro com 30 itens de 3 fornecedores diferentes pagam o mesmo R$49,90.</p>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="q2">
+    <h2>Q2 &ndash; Existe frete Fornecedor→CCM?</h2>
+    <p><span class="badge badge-ok">Modelado no banco</span> <span class="badge badge-gap">Não conectado ao checkout</span></p>
+    <p>As <strong>condições comerciais</strong> do fornecedor já modelam o frete de entrada:</p>
+    <div class="card">
+      <div class="card-title">supplier_commercial_terms (migration 0016)</div>
+      <pre><code>frete_tipo         text NOT NULL  -- 'gratis_acima' | 'fixo'
+frete_gratis_acima numeric(12,2)  -- R$ mínimo para frete grátis
+frete_valor        numeric(12,2)  -- valor do frete fixo
+
+-- PO (supplier_purchase_orders, migration 0018):
+freight_centavos   int NOT NULL DEFAULT 0  -- frete da PO ao CD</code></pre>
+    </div>
+    <p>Esses campos são usados internamente na <strong>gestão de compras</strong> (admin → Compras) para calcular o custo operacional da CCM. O cliente <strong>nunca vê</strong> esse frete &mdash; é custo da CCM.</p>
+    <p><span class="verdict verdict-ok">CORRETO:</span> O frete fornecedor→CCM é interno (custo). Isso está separado corretamente do frete CCM→cliente. <strong>Não deve ser exposto ao cliente.</strong></p>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="q3">
+    <h2>Q3 &ndash; Existe conceito de &ldquo;grupo de entrega&rdquo;?</h2>
+    <p><span class="badge badge-gap">Não existe</span></p>
+    <p>Em <strong>nenhuma camada</strong> (banco, backend, frontend) existe o conceito de:</p>
+    <ul>
+      <li>Shipment / envio</li>
+      <li>Delivery group / grupo de entrega</li>
+      <li>Fulfillment group</li>
+      <li>Package / pacote</li>
+      <li>Split delivery / entrega parcial</li>
+    </ul>
+
+    <h3>O que existe por item</h3>
+    <table>
+      <tr><th>Campo</th><th>Onde</th><th>Usado para</th></tr>
+      <tr><td><code>supplier_id</code></td><td>CartLine, OrderItemRow, order_items</td><td>Rastreabilidade interna &mdash; nunca visível ao cliente</td></tr>
+      <tr><td><code>leadTimeDays</code></td><td>CartLine (Zustand)</td><td>Snapshot do produto; <strong>não usado</strong> em nenhum cálculo de entrega</td></tr>
+      <tr><td><code>supplier_ids[]</code></td><td>orders (array)</td><td>Lista de fornecedores envolvidos; <strong>não usado</strong> para agrupar</td></tr>
+      <tr><td><code>expected_availability_date</code></td><td>products (column)</td><td>Calculado pelo ciclo de compra; <strong>não conectado</strong> ao checkout/frete</td></tr>
+    </table>
+
+    <p><span class="verdict verdict-gap">GAP PRINCIPAL:</span> O carrinho tem dados por item (<code>supplierId</code>, <code>leadTimeDays</code>) mas o pedido aplasta tudo em um único <code>freight_centavos</code> e <code>delivery_method</code>. Não há como representar &ldquo;Entrega 1: itens A,B em 3 dias&rdquo; + &ldquo;Entrega 2: itens C,D em 7 dias&rdquo;.</p>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="q4">
+    <h2>Q4 &ndash; Como o prazo de entrega é calculado?</h2>
+    <p><span class="badge badge-warn">Simulação hardcoded</span></p>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Página do produto</div>
+        <p><code>ShippingEstimate</code> faz um <code>setTimeout(450ms)</code> e retorna:</p>
+        <ul>
+          <li>&ldquo;Entrega pela CCM&rdquo;: <code>leadTimeDays+1</code> a <code>leadTimeDays+3</code> dias úteis</li>
+          <li>&ldquo;Retirar no CD&rdquo;: <code>leadTimeDays</code> dias úteis</li>
+        </ul>
+        <p>O <code>leadTimeDays</code> default é <strong>3</strong> e nunca é passado explicitamente pelo BuyBox.</p>
+      </div>
+      <div class="card">
+        <div class="card-title">Checkout</div>
+        <p><strong>Nenhuma estimativa de prazo.</strong></p>
+        <p>O checkout mostra só o custo do frete (grátis ou R$49,90). O cliente não vê data estimada em lugar nenhum do checkout.</p>
+      </div>
+    </div>
+
+    <h3>O que já existe mas não está conectado</h3>
+    <p>O módulo <code class="file">src/lib/purchase-cycle.ts</code> tem:</p>
+    <ul>
+      <li><code>calculateExpectedAvailabilityDate(diasPedido, prazoEntregaCdDias)</code> &mdash; calcula data real de disponibilidade no CD</li>
+      <li><code>nextOrderDay()</code> e <code>addBusinessDays()</code> &mdash; utilitários de dias úteis</li>
+      <li>Dados por fornecedor: <code>supplier_commercial_terms.dias_pedido[]</code> e <code>prazo_entrega_cd_dias</code></li>
+    </ul>
+    <p><span class="verdict verdict-partial">PARCIAL:</span> A lógica de cálculo de prazo <strong>existe</strong> no backend/lib mas <strong>não está conectada</strong> ao simulador de frete nem ao checkout. O <code>ShippingEstimate</code> ignora tudo isso e usa um placeholder.</p>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="q5">
+    <h2>Q5 &ndash; Estrutura das tabelas orders / order_items</h2>
+    <p><span class="badge badge-audit">Schema atual</span></p>
+
+    <h3>orders (0001_init.sql:256)</h3>
+    <div style="overflow-x:auto">
+    <table>
+      <tr><th>Coluna relevante</th><th>Tipo</th><th>Observação</th></tr>
+      <tr><td><code>delivery_method</code></td><td>text</td><td><code>'delivery'</code> | <code>'pickup'</code> &mdash; <strong>único por pedido</strong></td></tr>
+      <tr><td><code>delivery_cep</code></td><td>text</td><td>CEP do endereço de entrega</td></tr>
+      <tr><td><code>delivery_date</code></td><td>date</td><td><strong>Nunca preenchido</strong> &mdash; existe no schema mas o backend não o usa</td></tr>
+      <tr><td><code>delivery_window</code></td><td>text</td><td><strong>Nunca preenchido</strong></td></tr>
+      <tr><td><code>address</code></td><td>jsonb</td><td>Snapshot do endereço completo</td></tr>
+      <tr><td><code>freight_centavos</code></td><td>int</td><td><strong>Único valor</strong> para todo o pedido</td></tr>
+      <tr><td><code>freight_rule</code></td><td>text</td><td><code>'pickup'</code> | <code>'free-shipping'</code> | <code>'flat'</code></td></tr>
+      <tr><td><code>supplier_ids</code></td><td>text[]</td><td>Lista de IDs; <strong>sem agrupamento</strong></td></tr>
+    </table>
+    </div>
+
+    <h3>order_items (0001_init.sql:327)</h3>
+    <div style="overflow-x:auto">
+    <table>
+      <tr><th>Coluna relevante</th><th>Tipo</th><th>Observação</th></tr>
+      <tr><td><code>supplier_id</code></td><td>text</td><td>FK para suppliers &mdash; <strong>existe por item</strong></td></tr>
+      <tr><td><code>supplier_cost_centavos</code></td><td>int</td><td>Custo interno (adicionado posteriormente)</td></tr>
+      <tr><td><code>supplier_offer_id</code></td><td>text</td><td>Oferta vencedora no momento do pedido</td></tr>
+      <tr><td><code>master_product_id</code></td><td>uuid</td><td>Produto mestre (adicionado posteriormente)</td></tr>
+    </table>
+    </div>
+
+    <p><span class="verdict verdict-gap">GAP:</span> Não existe tabela <code>order_shipments</code> ou similar. Os campos <code>delivery_date</code> e <code>delivery_window</code> existem no schema mas nunca são populados.</p>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="q6">
+    <h2>Q6 &ndash; Lógica de frete no backend</h2>
+    <p><span class="badge badge-audit">Fluxo completo</span></p>
+
+    <div class="flow-row">
+      <span class="flow-box">POST /criar-pedido</span>
+      <span class="flow-arrow">→</span>
+      <span class="flow-box">criarPedido()</span>
+      <span class="flow-arrow">→</span>
+      <span class="flow-box">montarItens()</span>
+      <span class="flow-arrow">→</span>
+      <span class="flow-box">calcularTotais()</span>
+      <span class="flow-arrow">→</span>
+      <span class="flow-box">calcularFrete()</span>
+      <span class="flow-arrow">→</span>
+      <span class="flow-box">create_order_atomic RPC</span>
+    </div>
+
+    <h3>calcularTotais() (pedido.mjs:183)</h3>
+    <p>Recebe o array completo de <code>itens</code> + <code>paymentMethod</code> + <code>deliveryMethod</code> + <code>settings</code>. Calcula:</p>
+    <ol>
+      <li>Subtotal (soma de todos os itens)</li>
+      <li>Descontos (seção, Pix, primeira compra)</li>
+      <li>Frete via <code>calcularFrete({deliveryMethod, subtotalCentavos, frete})</code></li>
+      <li>Total = subtotal - desconto + frete</li>
+    </ol>
+    <p>O frete é calculado sobre o <strong>subtotal inteiro do pedido</strong>, não por grupo.</p>
+
+    <h3>calcularFrete() (precos.mjs:26)</h3>
+    <pre><code>function calcularFrete({ deliveryMethod, subtotalCentavos, frete }) {
+  if (deliveryMethod === "pickup") return { freightCentavos: 0, rule: "pickup" };
+  const free = Number(frete.freeShippingFromCentavos ?? 79900);
+  const flat = Number(frete.flatCentavos ?? 4990);
+  if (subtotalCentavos >= free) return { freightCentavos: 0, rule: "free-shipping" };
+  return { freightCentavos: flat, rule: "flat" };
+}</code></pre>
+    <p><span class="verdict verdict-gap">GAP:</span> A função não recebe nenhuma informação de item, fornecedor ou grupo. Não há como calcular frete por grupo sem reescrevê-la.</p>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="q7">
+    <h2>Q7 &ndash; Lógica de frete no frontend</h2>
+    <p><span class="badge badge-audit">Espelho do backend</span></p>
+
+    <h3>Checkout (checkout-form.tsx:115)</h3>
+    <pre><code>const shipping = entrega === "pickup" ? 0
+  : totals.subtotal >= freeShippingFrom ? 0
+  : standardShipping;</code></pre>
+    <p>Exatamente a mesma regra do backend, calculada no cliente para exibição. O backend recalcula no momento da criação do pedido (fonte de verdade).</p>
+
+    <h3>Carrinho (cart-page.tsx:79)</h3>
+    <p>Mostra apenas:</p>
+    <ul>
+      <li><code>"Grátis"</code> se subtotal &ge; freeShippingFrom</li>
+      <li><code>"calculado no checkout"</code> caso contrário</li>
+    </ul>
+
+    <h3>ShippingProvider (layout.tsx:67)</h3>
+    <p>Monta o contexto com valores de <code>site_settings.frete</code>. Único provider, sem variação por produto/grupo.</p>
+
+    <p><span class="verdict verdict-gap">GAP:</span> Todo o frontend assume frete global. Para multi-entrega, o <code>ShippingProvider</code> precisa expor configuração por grupo e o checkout precisa mostrar N linhas de frete.</p>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="q8">
+    <h2>Q8 &ndash; Simulador de frete (página do produto)</h2>
+    <p><span class="badge badge-warn">Placeholder</span></p>
+
+    <p><code class="file">src/components/product/shipping-estimate.tsx</code> é uma <strong>simulação local</strong>:</p>
+    <ul>
+      <li>Não faz nenhuma chamada de API</li>
+      <li>O <code>await setTimeout(450ms)</code> simula latência de rede</li>
+      <li>O CEP do usuário é capturado mas <strong>ignorado</strong> no cálculo</li>
+      <li>O <code>leadTimeDays</code> default=3 é usado, mas o <code>BuyBox</code> nunca passa o valor real do produto</li>
+      <li>Retorna sempre 2 opções hardcoded: entrega (lead+1 a lead+3) e retirada (lead dias)</li>
+    </ul>
+
+    <p><span class="verdict verdict-gap">GAP TOTAL:</span> Precisa ser reescrito para:</p>
+    <ol>
+      <li>Usar o <code>leadTimeDays</code> real do produto (via <code>supplier_offers.lead_time_days</code> ou <code>products.expected_availability_date</code>)</li>
+      <li>Chamar uma API real que considere o CEP para validar se a região é atendida</li>
+      <li>Mostrar o prazo real (ciclo de compra + lead time + transporte CCM→cliente)</li>
+    </ol>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="q9">
+    <h2>Q9 &ndash; Ciclo de compra e disponibilidade</h2>
+    <p><span class="badge badge-ok">Modelado</span> <span class="badge badge-gap">Não conectado ao checkout</span></p>
+
+    <div class="card">
+      <div class="card-title">Dados existentes por fornecedor</div>
+      <table>
+        <tr><th>Campo</th><th>Tabela</th><th>Exemplo</th></tr>
+        <tr><td><code>dias_pedido</code></td><td>supplier_commercial_terms</td><td><code>[1, 4]</code> (seg, qui)</td></tr>
+        <tr><td><code>prazo_entrega_cd_dias</code></td><td>supplier_commercial_terms</td><td><code>5</code> (5 dias úteis)</td></tr>
+        <tr><td><code>lead_time_days</code></td><td>supplier_offers</td><td><code>3</code> (default por oferta)</td></tr>
+        <tr><td><code>lead_time_days</code></td><td>suppliers</td><td><code>3</code> (default geral)</td></tr>
+        <tr><td><code>expected_availability_date</code></td><td>products</td><td><code>2026-11-22</code></td></tr>
+      </table>
+    </div>
+
+    <h3>calculateExpectedAvailabilityDate()</h3>
+    <p>Já calcula corretamente: <code>nextOrderDay(diasPedido, today) + addBusinessDays(prazoEntregaCdDias)</code>. Respeita feriados.</p>
+
+    <p><strong>O que falta:</strong> Essa data indica quando o produto estará <em>no CD da CCM</em>. Para multi-entrega, o prazo ao cliente seria:</p>
+    <pre><code>Prazo cliente = max(expected_availability_date dos itens do grupo)
+              + transporte CD→endereço do cliente (a definir)</code></pre>
+
+    <p><span class="verdict verdict-partial">PARCIAL:</span> O cálculo de <code>expected_availability_date</code> é sólido mas falta a segunda perna (CD→cliente) e a conexão com o checkout.</p>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="q10">
+    <h2>Q10 &ndash; Configurações admin de frete</h2>
+    <p><span class="badge badge-ok">Funcional</span> <span class="badge badge-warn">Mínimo</span></p>
+
+    <p>Configurado via <code>site_settings</code> (key <code>"frete"</code>):</p>
+    <div class="card">
+      <div class="card-title">site_settings.frete</div>
+      <pre><code>{
+  "freeShippingFromCentavos": 79900,  // R$799,00
+  "flatCentavos": 4990,               // R$49,90
+  "pickupEnabled": true
+}</code></pre>
+    </div>
+
+    <p>Lido por <code>getSiteSettings()</code> em <code class="file">src/lib/data/catalog.ts</code> e passado ao <code>ShippingProvider</code> no layout.</p>
+    <p>Também lido pelo backend via <code>lerSettings()</code> em <code class="file">backend/lib/pedido.mjs</code>.</p>
+    <p><span class="verdict verdict-gap">GAP:</span> Não há configuração de: zonas de entrega, tabela de frete por peso/volume, frete por fornecedor/grupo, frete por região/CEP, ou taxa de transporte CD→cliente.</p>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="screens">
+    <h2>Auditoria tela a tela: onde frete/prazo aparecem</h2>
+
+    <div class="screen-audit">
+
+      <div class="screen-item">
+        <span class="screen-name">Página do produto (BuyBox + ShippingEstimate)</span>
+        <p><span class="file">src/components/product/buy-box.tsx</span> + <span class="file">shipping-estimate.tsx</span></p>
+        <ul>
+          <li>Simulador de CEP com 2 opções (entrega e retirada)</li>
+          <li>Prazo: placeholder <code>leadTimeDays+1 a leadTimeDays+3</code></li>
+          <li>Preço: grátis ou R$49,90 baseado no subtotal do <em>produto</em> (não do carrinho)</li>
+          <li>Texto: &ldquo;Vendido e entregue por Multigiro Central de Compras&rdquo;</li>
+        </ul>
+        <p><span class="badge badge-gap">Mudar</span> Precisa do prazo real, que varia por fornecedor do produto</p>
+      </div>
+
+      <div class="screen-item">
+        <span class="screen-name">Gaveta do carrinho (CartDrawer)</span>
+        <p><span class="file">src/components/cart/cart-drawer.tsx</span></p>
+        <ul>
+          <li>Barra de progresso para frete grátis (global)</li>
+          <li>Texto: &ldquo;Faltam R$X para frete grátis&rdquo; ou &ldquo;Você ganhou frete grátis!&rdquo;</li>
+          <li>Itens em lista flat, sem agrupamento</li>
+        </ul>
+        <p><span class="badge badge-warn">Repensar</span> Com multi-entrega, o limiar de frete grátis muda. Se cada grupo tem seu frete, a barra de progresso global perde sentido.</p>
+      </div>
+
+      <div class="screen-item">
+        <span class="screen-name">Página do carrinho (CartPage)</span>
+        <p><span class="file">src/components/cart/cart-page.tsx</span></p>
+        <ul>
+          <li>Resumo lateral: &ldquo;Frete: Grátis&rdquo; ou &ldquo;calculado no checkout&rdquo;</li>
+          <li>Barra de progresso frete grátis (mesma lógica global)</li>
+          <li>Itens em lista flat</li>
+        </ul>
+        <p><span class="badge badge-gap">Mudar</span> Precisa agrupar itens por grupo de entrega e mostrar frete/prazo por grupo</p>
+      </div>
+
+      <div class="screen-item">
+        <span class="screen-name">Checkout (CheckoutForm)</span>
+        <p><span class="file">src/components/checkout/checkout-form.tsx</span></p>
+        <ul>
+          <li>Seção &ldquo;Entrega&rdquo;: escolha global delivery vs pickup, um endereço, um CEP</li>
+          <li>Frete = <code>subtotal >= threshold ? 0 : R$49,90</code></li>
+          <li>Resumo lateral: linha única &ldquo;Frete: Grátis&rdquo; ou &ldquo;R$49,90&rdquo;</li>
+          <li><strong>Nenhuma data de entrega</strong> mostrada</li>
+          <li>Envia <code>deliveryMethod</code> único ao backend</li>
+        </ul>
+        <p><span class="badge badge-gap">Maior mudança</span> Precisa: N grupos de entrega visíveis, frete por grupo, data estimada por grupo, opção delivery/pickup por grupo (ou global)</p>
+      </div>
+
+      <div class="screen-item">
+        <span class="screen-name">Sucesso pós-pedido</span>
+        <p><span class="file">src/app/checkout/sucesso/page.tsx</span></p>
+        <ul>
+          <li>3 passos estáticos genéricos (Pagamento → Separação → Entrega)</li>
+          <li>Nenhuma informação de prazo, nenhuma referência a grupos</li>
+        </ul>
+        <p><span class="badge badge-warn">Enriquecer</span> Mostrar resumo dos grupos com datas estimadas</p>
+      </div>
+
+      <div class="screen-item">
+        <span class="screen-name">Meus pedidos &ndash; detalhe (OrderDetail)</span>
+        <p><span class="file">src/components/account/order-detail.tsx</span></p>
+        <ul>
+          <li>Lista flat de itens (sem agrupamento)</li>
+          <li>Linha única &ldquo;Frete&rdquo; no resumo de totais</li>
+          <li>&ldquo;Entrega pela CCM&rdquo; ou &ldquo;Retirada no CD da CCM&rdquo; &mdash; único</li>
+          <li>Nenhuma data de entrega</li>
+        </ul>
+        <p><span class="badge badge-gap">Mudar</span> Itens precisam ser agrupados por entrega, cada grupo com sua data/status</p>
+      </div>
+
+      <div class="screen-item">
+        <span class="screen-name">Admin &ndash; detalhe do pedido</span>
+        <p><span class="file">src/app/admin/pedidos/[code]/page.tsx</span></p>
+        <ul>
+          <li>Reutiliza <code>OrderDetail</code> (mesmas limitações)</li>
+          <li>Mostra <code>supplier_ids</code> implicitamente, mas sem agrupamento visual</li>
+          <li>Eventos/histórico por pedido, não por grupo</li>
+        </ul>
+        <p><span class="badge badge-gap">Mudar</span> Admin precisa ver e gerenciar grupos de entrega individualmente</p>
+      </div>
+
+      <div class="screen-item">
+        <span class="screen-name">CartLineItem</span>
+        <p><span class="file">src/components/cart/cart-line-item.tsx</span></p>
+        <ul>
+          <li>Mostra nome, preço, qty, imagem &mdash; sem info de fornecedor ou prazo</li>
+          <li>Não mostra a qual grupo de entrega pertence</li>
+        </ul>
+        <p><span class="badge badge-warn">Enriquecer</span> Pode ganhar um badge ou indicação de prazo/grupo</p>
+      </div>
+
+      <div class="screen-item">
+        <span class="screen-name">Footer do site</span>
+        <p><span class="file">src/components/layout/footer.tsx</span></p>
+        <ul>
+          <li>Recebe <code>frete</code> das settings e exibe &ldquo;Frete grátis acima de R$799&rdquo;</li>
+        </ul>
+        <p><span class="badge badge-warn">Repensar</span> Se o frete grátis passa a depender do grupo, a mensagem genérica pode confundir</p>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="architecture">
+    <h2>Proposta de arquitetura: Grupos de entrega</h2>
+
+    <h3>Conceito central</h3>
+    <p>Um <strong>grupo de entrega</strong> (delivery group) agrupa itens do mesmo pedido que serão enviados juntos. O critério de agrupamento é uma <strong>decisão de política</strong> (ver seção abaixo), mas os candidatos são:</p>
+    <ul>
+      <li><strong>Por data de disponibilidade</strong> (recomendado): itens disponíveis no CD na mesma data formam um grupo</li>
+      <li>Por fornecedor: itens do mesmo fornecedor = mesmo grupo</li>
+      <li>Por tipo de entrega: delivery vs pickup pode ser diferente por grupo</li>
+    </ul>
+
+    <h3>Fluxo proposto (CCM→cliente)</h3>
+    <div class="flow-row">
+      <span class="flow-box">Carrinho agrupa por data</span>
+      <span class="flow-arrow">→</span>
+      <span class="flow-box">Checkout mostra N grupos</span>
+      <span class="flow-arrow">→</span>
+      <span class="flow-box">Backend cria order + N shipments</span>
+      <span class="flow-arrow">→</span>
+      <span class="flow-box">Admin opera por shipment</span>
+    </div>
+
+    <h3>Nova tabela: order_shipments</h3>
+    <pre><code>create table order_shipments (
+  id                 uuid primary key default gen_random_uuid(),
+  order_id           uuid not null references orders(id),
+  group_key          text not null,        -- critério de agrupamento (ex: "2026-11-22")
+  group_label        text not null,        -- "Entrega 1", "Entrega 2"
+
+  delivery_method    text not null,        -- 'delivery' | 'pickup'
+  estimated_date     date,                 -- data estimada de entrega ao cliente
+  availability_date  date,                 -- data em que todos os itens estarão no CD
+
+  freight_centavos   int not null default 0,
+  freight_rule       text,
+
+  status             text not null default 'pendente',
+  shipped_at         timestamptz,
+  delivered_at       timestamptz,
+  tracking_code      text,
+
+  created_at         timestamptz not null default now()
+);</code></pre>
+
+    <h3>Mudança em order_items</h3>
+    <pre><code>-- Adicionar:
+alter table order_items add column shipment_id uuid references order_shipments(id);</code></pre>
+
+    <h3>Peças reaproveitáveis</h3>
+    <div class="grid-2">
+      <div class="card" style="border-left: 3px solid var(--good);">
+        <div class="card-title" style="color:var(--good);">Reaproveitável como está</div>
+        <ul>
+          <li><code>calculateExpectedAvailabilityDate()</code></li>
+          <li><code>nextOrderDay()</code> / <code>addBusinessDays()</code></li>
+          <li><code>supplier_commercial_terms</code> (dados de prazo)</li>
+          <li><code>supplier_offers.lead_time_days</code></li>
+          <li><code>products.expected_availability_date</code></li>
+          <li><code>CartLine.supplierId</code> / <code>.leadTimeDays</code></li>
+          <li><code>order_items.supplier_id</code></li>
+          <li><code>orders.supplier_ids[]</code></li>
+          <li><code>calcularTotais()</code> (precisa extensão, não reescrita)</li>
+        </ul>
+      </div>
+      <div class="card" style="border-left: 3px solid var(--gap);">
+        <div class="card-title" style="color:var(--gap);">Precisa ser reescrito ou criado</div>
+        <ul>
+          <li><code>calcularFrete()</code> → por grupo</li>
+          <li><code>ShippingEstimate</code> → prazo real + API</li>
+          <li><code>ShippingProvider</code> → config por grupo (ou remover)</li>
+          <li><code>CheckoutForm</code> → seção de entrega com N grupos</li>
+          <li><code>CartPage</code> / <code>CartDrawer</code> → agrupamento visual</li>
+          <li><code>OrderDetail</code> → itens por shipment</li>
+          <li><code>criarPedido()</code> → criar order + shipments atomicamente</li>
+          <li><code>create_order_atomic</code> RPC → incluir shipments</li>
+          <li>Nova tabela <code>order_shipments</code></li>
+          <li>Função de agrupamento de itens em delivery groups</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="tables">
+    <h2>Mudanças em tabelas</h2>
+
+    <div style="overflow-x:auto">
+    <table>
+      <tr><th>Tabela</th><th>Mudança</th><th>Tipo</th></tr>
+      <tr>
+        <td><code>order_shipments</code></td>
+        <td>Nova tabela (grupo de entrega por pedido)</td>
+        <td><span class="badge badge-gap">Criar</span></td>
+      </tr>
+      <tr>
+        <td><code>order_items</code></td>
+        <td>Adicionar <code>shipment_id uuid references order_shipments(id)</code></td>
+        <td><span class="badge badge-warn">Alterar</span></td>
+      </tr>
+      <tr>
+        <td><code>orders</code></td>
+        <td><code>freight_centavos</code> passa a ser a soma dos shipments (ou mantido como cache). <code>delivery_method</code> pode se tornar o método predominante ou ser removido em favor dos shipments</td>
+        <td><span class="badge badge-warn">Repensar</span></td>
+      </tr>
+      <tr>
+        <td><code>order_events</code></td>
+        <td>Adicionar <code>shipment_id</code> opcional para eventos por grupo</td>
+        <td><span class="badge badge-warn">Alterar</span></td>
+      </tr>
+      <tr>
+        <td><code>site_settings</code></td>
+        <td>Novo key <code>"frete_v2"</code> ou extensão de <code>"frete"</code> com tabela de frete por zona/peso</td>
+        <td><span class="badge badge-warn">Estender</span></td>
+      </tr>
+      <tr>
+        <td><code>create_order_atomic</code></td>
+        <td>RPC precisa aceitar array de shipments e inserir atomicamente</td>
+        <td><span class="badge badge-gap">Reescrever</span></td>
+      </tr>
+    </table>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="files">
+    <h2>Mudanças em arquivos</h2>
+
+    <div style="overflow-x:auto">
+    <table>
+      <tr><th>Arquivo</th><th>O que muda</th><th>Impacto</th></tr>
+      <tr>
+        <td class="file">backend/lib/precos.mjs</td>
+        <td><code>calcularFrete()</code> → receber array de grupos, retornar frete por grupo</td>
+        <td>Alto</td>
+      </tr>
+      <tr>
+        <td class="file">backend/lib/pedido.mjs</td>
+        <td><code>calcularTotais()</code> → frete por grupo; <code>criarPedido()</code> → criar shipments; <code>montarItens()</code> → associar grupo</td>
+        <td>Alto</td>
+      </tr>
+      <tr>
+        <td class="file">src/lib/shipping.ts</td>
+        <td>Novas constantes ou remoção em favor de config dinâmica</td>
+        <td>Médio</td>
+      </tr>
+      <tr>
+        <td class="file">src/lib/shipping-context.tsx</td>
+        <td>Adaptar para N configs de grupo ou expor função de cálculo</td>
+        <td>Médio</td>
+      </tr>
+      <tr>
+        <td class="file">src/lib/cart/store.ts</td>
+        <td>Novo selector <code>selectDeliveryGroups()</code> que agrupa lines por critério</td>
+        <td>Médio</td>
+      </tr>
+      <tr>
+        <td class="file">src/lib/pricing.ts</td>
+        <td>Pode precisar de <code>computeGroupTotals()</code> por grupo</td>
+        <td>Baixo</td>
+      </tr>
+      <tr>
+        <td class="file">src/components/product/shipping-estimate.tsx</td>
+        <td>Reescrever: chamar API real, usar <code>leadTimeDays</code> do produto</td>
+        <td>Alto</td>
+      </tr>
+      <tr>
+        <td class="file">src/components/product/buy-box.tsx</td>
+        <td>Passar <code>leadTimeDays</code> real ao <code>ShippingEstimate</code></td>
+        <td>Baixo</td>
+      </tr>
+      <tr>
+        <td class="file">src/components/cart/cart-page.tsx</td>
+        <td>Agrupar itens por delivery group, mostrar prazo/frete por grupo</td>
+        <td>Alto</td>
+      </tr>
+      <tr>
+        <td class="file">src/components/cart/cart-drawer.tsx</td>
+        <td>Adaptar barra de progresso ou remover; mostrar indicação de grupos</td>
+        <td>Médio</td>
+      </tr>
+      <tr>
+        <td class="file">src/components/checkout/checkout-form.tsx</td>
+        <td>Seção Entrega com N grupos visíveis, frete/data por grupo, resumo lateral expandido</td>
+        <td>Muito alto</td>
+      </tr>
+      <tr>
+        <td class="file">src/app/checkout/sucesso/page.tsx</td>
+        <td>Mostrar grupos com datas estimadas em vez de passos genéricos</td>
+        <td>Médio</td>
+      </tr>
+      <tr>
+        <td class="file">src/components/account/order-detail.tsx</td>
+        <td>Itens agrupados por shipment, frete/status/data por grupo</td>
+        <td>Alto</td>
+      </tr>
+      <tr>
+        <td class="file">src/app/admin/pedidos/[code]/page.tsx</td>
+        <td>Visualização e ações por shipment (tracking, status)</td>
+        <td>Alto</td>
+      </tr>
+      <tr>
+        <td class="file">src/lib/orders.ts</td>
+        <td>Novo tipo <code>OrderShipmentRow</code>, novos status de shipment</td>
+        <td>Médio</td>
+      </tr>
+      <tr>
+        <td class="file">src/lib/data/orders.ts</td>
+        <td>Queries com join de shipments</td>
+        <td>Médio</td>
+      </tr>
+      <tr>
+        <td class="file">src/lib/admin/data.ts</td>
+        <td>Queries admin com shipments</td>
+        <td>Médio</td>
+      </tr>
+      <tr>
+        <td class="file">supabase/migrations/NNNN_*.sql</td>
+        <td>Nova migration com tabela, FK, RLS, RPC</td>
+        <td>Alto</td>
+      </tr>
+    </table>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="decisions">
+    <h2>Decisões de política necessárias</h2>
+    <p>Essas decisões são <strong>do negócio</strong>, não técnicas. Precisam ser respondidas antes da implementação.</p>
+
+    <div class="decision-box">
+      <strong>D1. Critério de agrupamento</strong><br>
+      Qual critério define que itens vão no mesmo pacote?<br>
+      <em>Opções:</em> (a) mesma <code>expected_availability_date</code>, (b) mesmo fornecedor, (c) mesmo fornecedor + mesmo prazo, (d) CCM decide manualmente.<br>
+      <em>Recomendação:</em> (a) por data, pois é o que importa ao cliente e é transparente ao modelo 1P.
+    </div>
+
+    <div class="decision-box">
+      <strong>D2. Frete grátis &ndash; por grupo ou por pedido?</strong><br>
+      Se o pedido tem 2 grupos e o total é R$900, o frete é grátis para ambos?<br>
+      <em>Opções:</em> (a) limiar se aplica ao pedido inteiro &mdash; se atingiu, todos os grupos são grátis, (b) limiar por grupo, (c) limiar por pedido com rateio proporcional.<br>
+      <em>Recomendação:</em> (a) por pedido, mantendo a experiência atual mais simples.
+    </div>
+
+    <div class="decision-box">
+      <strong>D3. Frete diferenciado por grupo?</strong><br>
+      Grupos com datas diferentes cobram fretes diferentes?<br>
+      <em>Opções:</em> (a) cada envio paga seu frete (pode ficar caro: 2 grupos = 2× R$49,90), (b) frete único rateado (mantém o custo atual), (c) frete único = o do grupo mais caro.<br>
+      <em>Recomendação:</em> Fase 1: (b) frete único rateado. Fase 2: tabela por peso/zona.
+    </div>
+
+    <div class="decision-box">
+      <strong>D4. Delivery/pickup misturado?</strong><br>
+      O cliente pode receber o grupo 1 em casa e retirar o grupo 2 no CD?<br>
+      <em>Opções:</em> (a) delivery_method é por pedido (como hoje), (b) delivery_method é por grupo.<br>
+      <em>Recomendação:</em> (a) por pedido na fase 1; complexidade de UX alta demais para misturar.
+    </div>
+
+    <div class="decision-box">
+      <strong>D5. Prazo exibido ao cliente &ndash; fórmula</strong><br>
+      <code>Prazo = max(availability_date do grupo) + transporte_cd_cliente_dias</code>?<br>
+      Qual o <code>transporte_cd_cliente_dias</code>? Fixo? Por CEP? Por zona?<br>
+      <em>Recomendação:</em> Fase 1: fixo (ex: 2 dias úteis para região metropolitana). Fase 2: tabela por faixa de CEP.
+    </div>
+
+    <div class="decision-box">
+      <strong>D6. O que o cliente vê sobre o grupo?</strong><br>
+      &ldquo;Entrega 1 (3 itens) &ndash; chega 22/nov&rdquo; ou &ldquo;Entrega 1 (3 itens) &ndash; 4 a 6 dias úteis&rdquo;?<br>
+      Data exata ou faixa de dias?<br>
+      <em>Recomendação:</em> Faixa de dias úteis (menos risco de frustração se atrasar).
+    </div>
+
+    <div class="decision-box">
+      <strong>D7. &ldquo;Esperar tudo junto&rdquo; como opção?</strong><br>
+      O cliente pode escolher consolidar todas as entregas em uma só (esperando o último grupo)?<br>
+      <em>Opções:</em> (a) sempre split, (b) oferecer opção de consolidar.<br>
+      <em>Recomendação:</em> (b) oferecer; reduz custo de frete e é prática comum.
+    </div>
+
+    <div class="decision-box">
+      <strong>D8. Rastreamento por grupo</strong><br>
+      Cada grupo terá tracking independente?<br>
+      <em>Recomendação:</em> Sim, o <code>order_shipments.tracking_code</code> é por grupo. Mas isso depende da logística real.
+    </div>
+
+    <div class="decision-box">
+      <strong>D9. Bloqueio de entrega &ndash; por grupo?</strong><br>
+      Hoje <code>entrega_bloqueio</code> bloqueia tudo. Com multi-entrega, bloqueia todos os grupos ou permite retirada parcial?<br>
+      <em>Recomendação:</em> Mantém o bloqueio global na fase 1.
+    </div>
+
+    <div class="decision-box">
+      <strong>D10. Migração de pedidos existentes</strong><br>
+      Pedidos já criados terão <code>shipment_id = NULL</code> nos itens. Criar um shipment retroativo (1 por pedido) ou deixar como legado?<br>
+      <em>Recomendação:</em> Backfill migration: 1 shipment por pedido existente, com os dados atuais do <code>orders</code>.
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section id="risks">
+    <h2>Riscos e sequenciamento</h2>
+
+    <h3>Riscos</h3>
+    <div style="overflow-x:auto">
+    <table>
+      <tr><th>#</th><th>Risco</th><th>Severidade</th><th>Mitigação</th></tr>
+      <tr><td>R1</td><td>Frete cumulativo (2 grupos = 2× frete) gera reclamação de cliente</td><td><span class="badge badge-gap">Alta</span></td><td>Decisão D3: frete rateado ou único na fase 1</td></tr>
+      <tr><td>R2</td><td>Complexidade de UX do checkout explode (N grupos × opções)</td><td><span class="badge badge-warn">Média</span></td><td>Fase 1: delivery_method global; grupos são informativos, não configuráveis individualmente</td></tr>
+      <tr><td>R3</td><td>RPC <code>create_order_atomic</code> precisa ser reescrita (reserva de estoque + shipments)</td><td><span class="badge badge-warn">Média</span></td><td>Estender a RPC existente, não reescrever do zero</td></tr>
+      <tr><td>R4</td><td>Dados de prazo inexistentes para fornecedores sem condições comerciais</td><td><span class="badge badge-warn">Média</span></td><td>Fallback: leadTimeDays default = 3 (como hoje)</td></tr>
+      <tr><td>R5</td><td>Pedidos legados sem shipments quebram o OrderDetail</td><td><span class="badge badge-warn">Média</span></td><td>Backfill migration (D10) + fallback no frontend</td></tr>
+      <tr><td>R6</td><td>Templates WhatsApp de &ldquo;pedido recebido&rdquo; não contemplam múltiplas entregas</td><td><span class="badge badge-warn">Média</span></td><td>Novo template ou adaptação do v3</td></tr>
+    </table>
+    </div>
+
+    <h3>Sequenciamento sugerido</h3>
+    <ol>
+      <li><strong>Fase 0 &ndash; Decisões de política</strong>: Responder D1-D10 antes de qualquer código</li>
+      <li><strong>Fase 1 &ndash; Fundação</strong>:
+        <ul>
+          <li>Migration: <code>order_shipments</code> + FK em <code>order_items</code> + backfill</li>
+          <li>Backend: <code>calcularFrete</code> e <code>criarPedido</code> com shipments</li>
+          <li>Função de agrupamento (pura, testável)</li>
+          <li>RPC <code>create_order_atomic</code> estendida</li>
+        </ul>
+      </li>
+      <li><strong>Fase 2 &ndash; Frontend público</strong>:
+        <ul>
+          <li>Carrinho: agrupamento visual</li>
+          <li>Checkout: N grupos com prazo/frete</li>
+          <li><code>ShippingEstimate</code>: prazo real por produto</li>
+          <li>Sucesso: resumo por grupo</li>
+        </ul>
+      </li>
+      <li><strong>Fase 3 &ndash; Pós-compra</strong>:
+        <ul>
+          <li>OrderDetail: itens por shipment</li>
+          <li>Admin: gestão de shipments (status, tracking)</li>
+          <li>Templates WhatsApp adaptados</li>
+        </ul>
+      </li>
+      <li><strong>Fase 4 &ndash; Enriquecimento</strong>:
+        <ul>
+          <li>Frete por zona/peso (tabela de frete)</li>
+          <li>Validação de CEP/região</li>
+          <li>Opção &ldquo;esperar tudo junto&rdquo;</li>
+          <li>Delivery/pickup misto por grupo</li>
+        </ul>
+      </li>
+    </ol>
+  </section>
+</div>

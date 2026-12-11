@@ -8,7 +8,7 @@
 import { randomUUID } from "node:crypto";
 
 import { config } from "./config.mjs";
-import { gateway } from "./gateway.mjs";
+import { gateway, _mockState } from "./gateway.mjs";
 import {
   lockAguardandoReconciliacao,
   lockChamandoGateway,
@@ -146,21 +146,35 @@ async function marcarReconciliacao(orderId, lock, extra = {}) {
 
 /** Marca pago de forma idempotente e promove aguardando-pagamento → em-separacao. */
 export async function confirmarPedidoPago(orderId, extras = {}, actor = { kind: "system" }) {
-  const { data, error } = await db()
-    .from("orders")
-    .update({ ...extras, payment_status: "pago", paid_at: new Date().toISOString() })
-    .eq("id", orderId)
-    .neq("payment_status", "pago")
-    .select("id, order_status");
-  if (error) throw new ErroPedido(500, error.message);
-  const row = (data || [])[0];
-  if (!row) return { promovido: false, jaEstavaPago: true };
-  let promovido = false;
-  if (row.order_status === "aguardando-pagamento") {
-    await db().from("orders").update({ order_status: "em-separacao" }).eq("id", orderId).eq("order_status", "aguardando-pagamento");
-    promovido = true;
+  // B6: use safe RPC that rejects cancelled/refunded orders atomically
+  const { data: safeResult, error: safeErr } = await db().rpc("confirm_payment_safe", {
+    p_order_id: orderId,
+    p_extras: { ...extras },
+    p_actor_kind: actor.kind || "system",
+  });
+  if (safeErr) throw new ErroPedido(500, safeErr.message);
+  if (safeResult?.already_paid) return { promovido: false, jaEstavaPago: true };
+  if (!safeResult?.ok) {
+    if (safeResult?.needs_refund) {
+      console.error("[confirmarPedidoPago] pedido cancelado/estornado, precisa estorno:", orderId, safeResult.error);
+      // B6: trigger auto-refund for late payment on cancelled order (fire-and-forget, idempotent)
+      try {
+        await estornar(orderId, { id: "system", kind: "auto-refund" });
+      } catch (refundErr) {
+        console.error("[confirmarPedidoPago] auto-refund failed:", orderId, refundErr?.message ?? refundErr);
+      }
+      return { promovido: false, jaEstavaPago: false, cancelado: true, needsRefund: true };
+    }
+    throw new ErroPedido(409, safeResult?.error || "Falha ao confirmar pagamento.");
   }
-  await registrarEvento(orderId, "pagamento-confirmado", { ...extras, promovido }, actor);
+
+  // Extra fields that RPC doesn't handle (provider-specific)
+  if (Object.keys(extras).length > 0) {
+    await db().from("orders").update(extras).eq("id", orderId);
+  }
+
+  const { data: orderRow } = await db().from("orders").select("order_status").eq("id", orderId).single();
+  const promovido = orderRow?.order_status === "em-separacao";
 
   // CCM Etapa 5: confirm CCM stock sale (payment_lock → sold + inventory movements)
   try {
@@ -229,6 +243,17 @@ export async function criarPix({ orderId, clientTag, confirmedPricingVersion }) 
     return { ok: true, orderId, orderCode: order.code, qrCodeString: order.pix_qr_code?.copiaECola || "", qrCodeBase64: order.pix_qr_code?.base64 || "", expiraEm: order.pix_expires_at, reaproveitado: true };
   }
 
+  // B5: apply Pix discount atomically before payment
+  try {
+    const { data: pixResult, error: pixErr } = await db().rpc("apply_pix_discount", { p_order_id: orderId });
+    if (pixErr) console.error("[apply_pix_discount]", orderId, pixErr.message);
+    else if (pixResult?.ok) {
+      order = await carregarPedido(orderId);
+    }
+  } catch (e) {
+    console.error("[apply_pix_discount]", orderId, e?.message ?? e);
+  }
+
   // Pacote A: record payment attempt V2 (enforces limits, deadline, cutoff)
   const pixIdemKey = `${orderId}:pix:${Date.now()}`;
   const attemptV2 = await recordAttemptV2(orderId, "pix", pixIdemKey);
@@ -292,6 +317,8 @@ export async function criarPix({ orderId, clientTag, confirmedPricingVersion }) 
     .eq("id", orderId);
   await concluirLock(orderId, lock, "pix-gerado", cobranca.paymentId);
   await registrarEvento(orderId, "pix-gerado", { paymentId: cobranca.paymentId, expiraEm });
+
+  _mockState.setOrderId(cobranca.paymentId, orderId);
 
   return { ok: true, orderId, orderCode: order.code, qrCodeString: cobranca.qrCodeString, qrCodeBase64: cobranca.qrCodeBase64, expiraEm, attemptId: attemptV2?.attempt_id };
 }
@@ -362,14 +389,28 @@ export async function cobrarCartao(body) {
   if (order.payment_status === "pago") return { ok: true, orderId, orderCode: order.code, status: "pago", reaproveitado: true };
   if (order.payment_status === "autorizado") return { ok: true, orderId, orderCode: order.code, status: "autorizado", reaproveitado: true };
 
+  // B5: revert Pix discount if switching from Pix to card
+  if (order.pix_discount_centavos) {
+    try {
+      const { data: revertResult, error: revertErr } = await db().rpc("revert_pix_discount", { p_order_id: orderId });
+      if (revertErr) console.error("[revert_pix_discount]", orderId, revertErr.message);
+      else if (revertResult?.ok && !revertResult.noop) {
+        order = await carregarPedido(orderId);
+      }
+    } catch (e) {
+      console.error("[revert_pix_discount]", orderId, e?.message ?? e);
+    }
+  }
+
   // Pacote A: record payment attempt V2 (enforces limits, deadline, cutoff)
   const cardMethod = tipo === "debito" ? "cartao-debito" : "cartao-credito";
   const cardIdemKey = `${orderId}:${cardMethod}:${Date.now()}`;
   const cardAttemptV2 = await recordAttemptV2(orderId, cardMethod, cardIdemKey);
 
   // Pacote A: authorize-only for credit cards when V2 is active
+  // Sandbox: force authorize-only for ALL card types so admin captures/voids from panel
   const v2Active = await isPaymentCycleV2();
-  const authorizeOnly = v2Active && tipo === "credito";
+  const authorizeOnly = (v2Active && tipo === "credito") || config.sandboxEnabled;
 
   // CCM Etapa 4: lock CCM stock BEFORE payment lock (throws on shortfall)
   await lockCcmStockForPayment(orderId);
@@ -427,6 +468,8 @@ export async function cobrarCartao(body) {
   }
 
   // Authorize-only: Status 1 = authorized (hold placed, not captured)
+  _mockState.setOrderId(venda.paymentId, orderId);
+
   if (authorizeOnly && Number(venda.status) === 1) {
     await confirmarPedidoAutorizado(orderId, {
       payment_provider: gateway.provider(),
@@ -638,8 +681,8 @@ async function estornarLegacy(orderId, admin) {
   if (order.refund_status === "estornado") return { ok: true, refundStatus: "estornado", msg: "Já estornado." };
   if (order.refund_status === "processando") throw new ErroPedido(409, "Estorno em andamento.");
   if (order.payment_status !== "pago") throw new ErroPedido(422, "Só é possível estornar pedido pago.");
-  if (!["cielo", "mock"].includes(order.payment_provider || "")) throw new ErroPedido(422, "Estorno automático só para cartão Cielo.");
-  if (!/^cartao-(credito|debito)$/.test(order.payment_method || "")) throw new ErroPedido(422, "Estorno automático só para cartão.");
+  if (!["cielo", "cielo2", "mock"].includes(order.payment_provider || "")) throw new ErroPedido(422, "Estorno automático só para Cielo/Pix Cielo.");
+  if (!/^(cartao-(credito|debito)|pix)$/.test(order.payment_method || "")) throw new ErroPedido(422, "Estorno automático só para cartão ou Pix.");
   if (!order.cielo_payment_id) throw new ErroPedido(422, "Pedido sem PaymentId.");
   const amount = Number(order.card_amount_centavos || order.total_centavos);
   if (!(amount > 0)) throw new ErroPedido(422, "Valor inválido para estorno.");
@@ -782,7 +825,7 @@ export async function estornar(orderId, admin, { amount: requestedAmount } = {})
   const order = await carregarPedido(orderId);
   if (!order) throw new ErroPedido(404, "Pedido não encontrado.");
   if (order.payment_status !== "pago") throw new ErroPedido(422, "Só é possível estornar pedido pago.");
-  if (!["cielo", "mock"].includes(order.payment_provider || "")) throw new ErroPedido(422, "Estorno automático só para Cielo/mock.");
+  if (!["cielo", "cielo2", "mock"].includes(order.payment_provider || "")) throw new ErroPedido(422, "Estorno automático só para Cielo/Pix Cielo.");
   if (!order.cielo_payment_id) throw new ErroPedido(422, "Pedido sem PaymentId.");
 
   // Determine amount
@@ -794,15 +837,19 @@ export async function estornar(orderId, admin, { amount: requestedAmount } = {})
     if (refundAmount <= 0) return { ok: true, msg: "Nenhum estorno pendente.", refundDue: 0 };
   }
 
-  // Create obligation
-  const refundRequestId = randomUUID();
+  // Create obligation — use deterministic key for auto-refund (B6 idempotency)
+  const isAutoRefund = admin?.kind === "auto-refund";
+  const refundRequestId = isAutoRefund ? "auto-refund" : randomUUID();
+  const idempotencyKey = isAutoRefund
+    ? orderId + ":auto-refund:late-payment"
+    : orderId + ":admin:" + refundRequestId;
   const { data: obResult, error: obErr } = await db().rpc("create_refund_obligation", {
     p_order_id: orderId,
     p_provider_payment_id: order.cielo_payment_id,
     p_amount_centavos: refundAmount,
-    p_source: "admin",
-    p_source_idempotency_key: orderId + ":admin:" + refundRequestId,
-    p_reason: "Admin refund",
+    p_source: isAutoRefund ? "auto" : "admin",
+    p_source_idempotency_key: idempotencyKey,
+    p_reason: isAutoRefund ? "Late payment on cancelled order" : "Admin refund",
   });
   if (obErr) throw new ErroPedido(500, obErr.message);
   if (!obResult?.ok && !obResult?.already) throw new ErroPedido(422, obResult?.error || "Falha ao criar obrigação.");

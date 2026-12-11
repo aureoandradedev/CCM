@@ -1,0 +1,558 @@
+<title>Auditoria CCM Piloto</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+  /* Layout: single-column document, dense data tables, status-colored badges */
+  :root {
+    --bg: #fafafa;
+    --bg-card: #ffffff;
+    --fg: #1a1a2e;
+    --fg-soft: #5a5a72;
+    --border: #e2e2ea;
+    --accent: #0060c8;
+    --accent-soft: #e8f0fc;
+    --ok: #0f8a3c;
+    --ok-bg: #e6f7ec;
+    --warn: #c27600;
+    --warn-bg: #fff5e0;
+    --block: #c82030;
+    --block-bg: #fce8ea;
+    --ext: #7c3aed;
+    --ext-bg: #f1ecfd;
+    --partial: #2563eb;
+    --partial-bg: #e8f0fc;
+    --font-display: 'Space Grotesk', system-ui, sans-serif;
+    --font-body: 'Inter', system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111118;
+      --bg-card: #1a1a24;
+      --fg: #e4e4ee;
+      --fg-soft: #9898aa;
+      --border: #2a2a3a;
+      --accent: #5a9af5;
+      --accent-soft: #1a2a44;
+      --ok: #3ecf6e;
+      --ok-bg: #0d2818;
+      --warn: #f0a030;
+      --warn-bg: #2a1e08;
+      --block: #f06070;
+      --block-bg: #2e0a10;
+      --ext: #a78bfa;
+      --ext-bg: #1e1538;
+      --partial: #60a0fa;
+      --partial-bg: #0e1e38;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111118;
+    --bg-card: #1a1a24;
+    --fg: #e4e4ee;
+    --fg-soft: #9898aa;
+    --border: #2a2a3a;
+    --accent: #5a9af5;
+    --accent-soft: #1a2a44;
+    --ok: #3ecf6e;
+    --ok-bg: #0d2818;
+    --warn: #f0a030;
+    --warn-bg: #2a1e08;
+    --block: #f06070;
+    --block-bg: #2e0a10;
+    --ext: #a78bfa;
+    --ext-bg: #1e1538;
+    --partial: #60a0fa;
+    --partial-bg: #0e1e38;
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.55;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 24px 48px;
+    max-width: 960px;
+    margin: 0 auto;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 700;
+    margin: 0 0 4px;
+    text-wrap: balance;
+  }
+  h2 {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin: 32px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--accent);
+    text-wrap: balance;
+  }
+  h3 {
+    font-family: var(--font-display);
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin: 20px 0 8px;
+  }
+  .subtitle {
+    color: var(--fg-soft);
+    font-size: 0.9rem;
+    margin: 0 0 24px;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    margin-bottom: 20px;
+    font-size: 0.8rem;
+    color: var(--fg-soft);
+  }
+  .meta strong { color: var(--fg); font-weight: 600; }
+
+  /* Summary cards */
+  .summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px;
+    margin-bottom: 28px;
+  }
+  .summary-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    text-align: center;
+  }
+  .summary-card .n {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+  .summary-card .label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--fg-soft);
+    margin-top: 2px;
+  }
+  .n-ok { color: var(--ok); }
+  .n-warn { color: var(--warn); }
+  .n-block { color: var(--block); }
+  .n-ext { color: var(--ext); }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; margin-bottom: 16px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+  }
+  th, td {
+    text-align: left;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    font-weight: 600;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--fg-soft);
+    background: var(--bg-card);
+    position: sticky;
+    top: 0;
+  }
+  tr:hover td { background: var(--accent-soft); }
+
+  /* Badges */
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge-ok { background: var(--ok-bg); color: var(--ok); }
+  .badge-warn { background: var(--warn-bg); color: var(--warn); }
+  .badge-block { background: var(--block-bg); color: var(--block); }
+  .badge-ext { background: var(--ext-bg); color: var(--ext); }
+  .badge-partial { background: var(--partial-bg); color: var(--partial); }
+
+  /* Blocker list */
+  .blockers {
+    background: var(--block-bg);
+    border: 1px solid var(--block);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+  }
+  .blockers h3 { margin-top: 0; color: var(--block); }
+  .blockers ul { margin: 0; padding-left: 18px; }
+  .blockers li { margin-bottom: 4px; }
+
+  .ext-blockers {
+    background: var(--ext-bg);
+    border: 1px solid var(--ext);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+  }
+  .ext-blockers h3 { margin-top: 0; color: var(--ext); }
+  .ext-blockers ul { margin: 0; padding-left: 18px; }
+  .ext-blockers li { margin-bottom: 4px; }
+
+  .detail-section {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .detail-section h3 { margin-top: 0; }
+  .detail-section ul { margin: 4px 0 0; padding-left: 18px; }
+  .detail-section li { margin-bottom: 3px; }
+
+  code {
+    font-size: 0.85em;
+    background: var(--accent-soft);
+    padding: 1px 5px;
+    border-radius: 3px;
+  }
+</style>
+
+<h1>Auditoria CCM &mdash; Etapa Final A</h1>
+<p class="subtitle">Levantamento completo do estado atual, gaps e bloqueadores para piloto real.</p>
+
+<div class="meta">
+  <span><strong>Commit:</strong> 733a3f4 (main)</span>
+  <span><strong>Migrations:</strong> 38 aplicadas</span>
+  <span><strong>Testes:</strong> 204 OK / 11 suítes</span>
+  <span><strong>Data:</strong> 2026-11-18</span>
+</div>
+
+<div class="summary">
+  <div class="summary-card"><div class="n n-ok">14</div><div class="label">Pronto</div></div>
+  <div class="summary-card"><div class="n n-warn">5</div><div class="label">Parcial</div></div>
+  <div class="summary-card"><div class="n n-block">3</div><div class="label">Bloqueia piloto</div></div>
+  <div class="summary-card"><div class="n n-ext">3</div><div class="label">Bloqueio externo</div></div>
+</div>
+
+<!-- ═══════════════════ BLOCKERS ═══════════════════ -->
+
+<div class="blockers">
+  <h3>Bloqueadores internos (precisam de código)</h3>
+  <ul>
+    <li><strong>Fiscal / NF-e:</strong> Sem módulo fiscal. Não é possível vender sem emitir nota. Requer Fase 1 (Uniplus DAV).</li>
+    <li><strong>Deploy:</strong> Zero configuração de deploy. Sem Dockerfile, Vercel.json, CI/CD, Procfile. Precisa ser definido e configurado.</li>
+    <li><strong>Backup / Recuperação:</strong> Nenhum plano documentado. Sem export, sem scripts de restore, sem procedimento.</li>
+  </ul>
+</div>
+
+<div class="ext-blockers">
+  <h3>Bloqueios externos (dependem de terceiros)</h3>
+  <ul>
+    <li><strong>Ambiente Uniplus (D9):</strong> Sem acesso ao ambiente de testes Uniplus. Necessário para Fase 1 e homologação.</li>
+    <li><strong>Hostinger (Pedro):</strong> Front estático em Hostinger &mdash; deploy e DNS dependem do Pedro.</li>
+    <li><strong>Variáveis de produção:</strong> Cielo prod keys, STORE_ORIGINS, NEXT_PUBLIC_API_BASE, PEDIDO_HMAC_SECRET &mdash; Pedro preenche.</li>
+  </ul>
+</div>
+
+<!-- ═══════════════════ MATRIX ═══════════════════ -->
+
+<h2>Matriz Completa</h2>
+
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>#</th><th>Área</th><th>Estado</th><th>Pronto?</th><th>Gap</th><th>Piloto?</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1</td><td>Cliente (conta/perfil)</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>Nenhum gap crítico. Login, cadastro, redefinir senha, dados, privacidade.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>2</td><td>Checkout</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>Fluxo completo: carrinho &rarr; endereço &rarr; pagamento &rarr; sucesso. Idempotência por creation_key.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>3</td><td>Pagamento</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>Pix + cartão (crédito/débito + 3DS) via Cielo. Webhook. Lock concorrente. Estorno só cartão (Pix manual). <code>PAGAMENTO_MOCK</code> precisa de guard em prod.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>4</td><td>Pedidos</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>7 status, audit trail (order_events), consulta anônima (CPF+código), admin cancel. Sem notificação por e-mail/SMS.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>5</td><td>Sourcing / Compras</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>Matching &rarr; sourcing &rarr; ciclos &rarr; POs &rarr; decisão de mínimo (4 opções). Automação, auto-sourcing.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>6</td><td>Recebimento</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>Sessões de conferência, alocação, exceções operacionais. Backend admin-only.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>7</td><td>Estoque (CCM)</td>
+      <td><span class="badge badge-warn">Parcial</span></td>
+      <td>Funcional</td>
+      <td>Dedução atômica na criação do pedido, reposição no recebimento. Sem alerta de ponto de reposição.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>8</td><td>Shipments / Tracking</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>Multi-entrega. 7 status, máquina de estados, ocorrências, tracking code. Sem notificação automática ao cliente.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>9</td><td>Fornecedor</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>CRUD, convites, termos comerciais, calendário, performance. Portal limitado (só registro).</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>10</td><td>Performance Fornecedor</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>11 tipos de evento, gravação idempotente, KPIs. Sem dashboards/relatórios consolidados.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>11</td><td>Pedido Mínimo</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>4 opções (esperar, mover, pagar taxa, completar). Pure function + server action.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>12</td><td>Fiscal (NF-e / DAV)</td>
+      <td><span class="badge badge-block">Não implementado</span></td>
+      <td>Não</td>
+      <td>Zero código fiscal. Arquitetura definida (adapter Uniplus DAV), não implementada. Requer Fase 1 inteira.</td>
+      <td><span class="badge badge-block">BLOQUEIA</span></td>
+    </tr>
+    <tr>
+      <td>13</td><td>Segurança</td>
+      <td><span class="badge badge-warn">Parcial</span></td>
+      <td>Bom</td>
+      <td>CSP, Helmet, CORS, RLS em todas tabelas, rate limit, guard admin. Gaps: webhook sem assinatura, localhost fallback em URLs, sem CSRF explícito.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>14</td><td>LGPD / Privacidade</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>Política de privacidade, termos de uso, conta/privacidade (delete+export), máscara de CPF. Sem cookie banner (não usa analytics).</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>15</td><td>Admin</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>41 páginas. "Atenção Hoje", pedidos, produtos, compras, recebimento, fornecedores, configurações, BI, caixa. Sem gerenciamento de usuários admin (só script).</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>16</td><td>Logs / Observabilidade</td>
+      <td><span class="badge badge-warn">Básico</span></td>
+      <td>Funcional</td>
+      <td>order_events, audit logs, /api/status. Sem structured logging, sem Sentry/Datadog, sem alertas. Console.log perdido em restart.</td>
+      <td><span class="badge badge-warn">Risco</span></td>
+    </tr>
+    <tr>
+      <td>17</td><td>Deploy</td>
+      <td><span class="badge badge-block">Não configurado</span></td>
+      <td>Não</td>
+      <td>Zero: sem Dockerfile, Vercel, CI/CD, Procfile. Prod = Hostinger (front) + VPS (backend). Nada preparado.</td>
+      <td><span class="badge badge-block">BLOQUEIA</span></td>
+    </tr>
+    <tr>
+      <td>18</td><td>Backup / Recuperação</td>
+      <td><span class="badge badge-block">Não configurado</span></td>
+      <td>Não</td>
+      <td>Supabase tem PITR built-in, mas nenhum plano documentado, nenhum script de export/restore, nenhum procedimento.</td>
+      <td><span class="badge badge-block">BLOQUEIA</span></td>
+    </tr>
+    <tr>
+      <td>19</td><td>Testes</td>
+      <td><span class="badge badge-warn">Parcial</span></td>
+      <td>Bom</td>
+      <td>204 testes unitários (11 suítes). Sem E2E automatizado em CI. Sem testes de integração contra Supabase real em CI.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>20</td><td>Notificações</td>
+      <td><span class="badge badge-warn">Não implementado</span></td>
+      <td>Não</td>
+      <td>Sem e-mail transacional (confirmação pedido, status, envio). Sem SMS. Newsletter TODO pendente.</td>
+      <td><span class="badge badge-warn">Risco</span></td>
+    </tr>
+    <tr>
+      <td>21</td><td>Imagens / Storage</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>Supabase Storage (buckets produtos/banners). QRofertas para fotos reais. Upload admin. RLS correto.</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+    <tr>
+      <td>22</td><td>RLS (todas as tabelas)</td>
+      <td><span class="badge badge-ok">Pronto</span></td>
+      <td>Sim</td>
+      <td>RLS habilitado em TODAS tabelas. Políticas: catálogo público leitura, operacional admin-only, pedidos owner+admin. section_config_history sem RLS explícito (audit log, baixo risco).</td>
+      <td><span class="badge badge-ok">OK</span></td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<!-- ═══════════════════ DETAILS ═══════════════════ -->
+
+<h2>Detalhamento por Área</h2>
+
+<div class="detail-section">
+  <h3>Fiscal (Bloqueador #1)</h3>
+  <ul>
+    <li>Arquitetura aprovada: <code>CCM &rarr; módulo fiscal &rarr; adapter Uniplus DAV &rarr; Uniplus</code></li>
+    <li>Feature flag: fiscal DESATIVADO até homologação</li>
+    <li>Tabela de persistência definida (order_id, shipment_id, provider, status, payload_hash, etc.)</li>
+    <li>Bloqueadores Uniplus: D1 (relação pedido/shipment/DAV), D2 (filial), D3 (vendedor), D4 (condição financeira), D9 (ambiente)</li>
+    <li>Multi-entrega &times; DAV: não assumir 1 shipment = 1 DAV</li>
+    <li>Valores em CENTAVOS; nunca divergência silenciosa</li>
+    <li><strong>Produção em Hostinger, NÃO Railway</strong></li>
+  </ul>
+</div>
+
+<div class="detail-section">
+  <h3>Deploy (Bloqueador #2)</h3>
+  <ul>
+    <li>Frontend: Next.js 16, precisa de <code>vercel.json</code> ou config Hostinger (Pedro)</li>
+    <li>Backend: Express na porta 4000, precisa de PM2/systemd na VPS</li>
+    <li>Sem Dockerfile, docker-compose, .github/workflows, railway.json, Procfile</li>
+    <li>Sem Supabase Edge Functions</li>
+    <li>Env vars de prod: Cielo keys, SUPABASE_*, STORE_ORIGINS, PEDIDO_HMAC_SECRET (min 32 chars)</li>
+    <li>CORS: <code>STORE_ORIGINS</code> precisa conter o domínio de produção</li>
+  </ul>
+</div>
+
+<div class="detail-section">
+  <h3>Backup (Bloqueador #3)</h3>
+  <ul>
+    <li>Supabase oferece PITR (Pro plan), mas nenhum procedimento documentado</li>
+    <li>Sem pg_dump script, sem export periódico, sem teste de restore</li>
+    <li>Orders e payments são dados críticos; perda = prejuízo financeiro e legal</li>
+  </ul>
+</div>
+
+<div class="detail-section">
+  <h3>Segurança &mdash; Gaps Encontrados</h3>
+  <ul>
+    <li><span class="badge badge-warn">MEDIUM</span> Webhook Cielo sem verificação de assinatura/IP &mdash; qualquer POST em <code>/api/pagamentos/webhook</code> dispara reconsulta (mitigado: reconsulta no gateway antes de confirmar)</li>
+    <li><span class="badge badge-warn">MEDIUM</span> <code>localhost</code> fallback em URLs de produção: <code>API_BASE</code>, <code>NEXT_PUBLIC_SITE_URL</code>, <code>receiving apiBase</code> &mdash; funcionam corretamente SE env vars estiverem preenchidas</li>
+    <li><span class="badge badge-warn">LOW</span> Sem CSRF token explícito (Supabase Auth usa cookies HttpOnly SameSite, mitigação nativa)</li>
+    <li><span class="badge badge-warn">LOW</span> <code>PAGAMENTO_MOCK=true</code> em produção aprovaria qualquer pagamento &mdash; guard recomendado no boot</li>
+    <li><span class="badge badge-ok">OK</span> Dados de cartão nunca tocam o servidor (<code>CAMPOS_CARTAO_PROIBIDOS</code>)</li>
+    <li><span class="badge badge-ok">OK</span> <code>dangerouslySetInnerHTML</code> usado apenas para JSON-LD (seguro)</li>
+    <li><span class="badge badge-ok">OK</span> SSRF protection em <code>src/lib/integrations/ssrf.ts</code></li>
+  </ul>
+</div>
+
+<div class="detail-section">
+  <h3>RLS &mdash; Cobertura Completa</h3>
+  <ul>
+    <li><strong>14 tabelas base (0001):</strong> profiles, suppliers, categories, subcategories, brands, products, banners, campaigns, site_settings, addresses, orders, order_items, order_events, leads &mdash; todas com RLS</li>
+    <li><strong>Tabelas operacionais:</strong> sourcing_selections, publication_log, procurement_*, supplier_catalog_items, supplier_offers, master_products, margin_rules, supplier_catalogs, ccm_inventory, inventory_movements, purchase_*, price_change_log, supplier_replacement_log, supplier_invites, supplier_registration_requests, matching_bindings, order_shipments, holiday_calendars, receiving_sessions, receiving_items, operational_exceptions, exception_links, shipment_occurrences, supplier_performance_events &mdash; todas com RLS</li>
+    <li><span class="badge badge-warn">LOW</span> <code>section_config_history</code> (0027) sem RLS explícito &mdash; é log interno, operado só via service_role</li>
+  </ul>
+</div>
+
+<div class="detail-section">
+  <h3>Observabilidade &mdash; Estado Atual</h3>
+  <ul>
+    <li><span class="badge badge-ok">OK</span> <code>/api/status</code> health check (mostra: supabase, cielo, mock, qrofertas)</li>
+    <li><span class="badge badge-ok">OK</span> <code>order_events</code> auditoria completa por pedido</li>
+    <li><span class="badge badge-ok">OK</span> <code>procurement_audit_log</code>, <code>config_audit_log</code>, <code>price_change_log</code></li>
+    <li><span class="badge badge-warn">GAP</span> Backend usa <code>console.log/warn/error</code> sem estrutura &mdash; perdido em restart</li>
+    <li><span class="badge badge-warn">GAP</span> Sem error tracking (Sentry/Datadog/similar)</li>
+    <li><span class="badge badge-warn">GAP</span> Sem alertas (pedido com pagamento incerto, webhook fail, etc.)</li>
+  </ul>
+</div>
+
+<div class="detail-section">
+  <h3>Backfill 0032 &mdash; Semântica Pendente</h3>
+  <ul>
+    <li>Migration 0032 backfill: <code>separados &rarr; enviado</code> e <code>pagos &rarr; entregue</code></li>
+    <li>Pode não refletir estado real de pedidos antigos</li>
+    <li><strong>Ação:</strong> validar com operações antes de prod (já documentado em memória)</li>
+  </ul>
+</div>
+
+<div class="detail-section">
+  <h3>TODO no Código</h3>
+  <ul>
+    <li><code>src/components/home/newsletter.tsx:22</code> &mdash; "TODO: gravar em leads no Supabase quando o banco estiver ligado" &mdash; newsletter não salva sem Supabase configurado</li>
+  </ul>
+</div>
+
+<!-- ═══════════════════ SUMMARY ═══════════════════ -->
+
+<h2>Resumo para Decisão</h2>
+
+<div class="detail-section">
+  <h3>Para abrir piloto, é obrigatório:</h3>
+  <ul>
+    <li><strong>Fase 1:</strong> Módulo fiscal Uniplus DAV (emissão de nota)</li>
+    <li><strong>Fase 2:</strong> Homologação Uniplus (11 cenários H1-H11)</li>
+    <li><strong>Deploy:</strong> Configurar front (Hostinger) + backend (VPS com PM2/systemd) + env vars de produção</li>
+    <li><strong>Backup:</strong> Documentar procedimento + ativar Supabase PITR + script pg_dump periódico</li>
+  </ul>
+
+  <h3>Recomendado antes do piloto (não bloqueia, mas reduz risco):</h3>
+  <ul>
+    <li>Structured logging no backend (pino ou similar) + básico de error tracking</li>
+    <li>Guard contra <code>PAGAMENTO_MOCK=true</code> em produção</li>
+    <li>E-mail transacional para confirmação de pedido (mínimo)</li>
+    <li>Verificar semântica do backfill 0032 com a operação</li>
+  </ul>
+
+  <h3>Pode esperar pós-piloto:</h3>
+  <ul>
+    <li>E-mail/SMS para status de envio</li>
+    <li>Dashboards de performance do fornecedor</li>
+    <li>Alertas de ponto de reposição de estoque</li>
+    <li>Portal self-service do fornecedor</li>
+    <li>E2E automatizado em CI</li>
+    <li>Cookie banner (não usa analytics de terceiros)</li>
+    <li>Gerenciamento de admin via UI (funciona via script)</li>
+  </ul>
+</div>

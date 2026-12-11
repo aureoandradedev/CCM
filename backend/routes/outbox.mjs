@@ -2,13 +2,14 @@ import { Router } from "express";
 import { createHash, randomUUID } from "node:crypto";
 
 import { ErroPedido } from "../lib/pedido.mjs";
-import { capturarCartaoAutorizado, cancelarCartaoAutorizado, executeRefund } from "../lib/pagamentos.mjs";
+import { capturarCartaoAutorizado, cancelarCartaoAutorizado, executeRefund, criarPix, statusPix } from "../lib/pagamentos.mjs";
 import { gateway } from "../lib/gateway.mjs";
 import { processReconciliationOutbox } from "../lib/reconciliation.mjs";
 import { processNonpaymentCleanupOutbox } from "../lib/nonpayment-cleanup.mjs";
 import { processQueueAdjustmentOutbox, respondToQueueOffer } from "../lib/released-stock-queue.mjs";
 import { db, exigirLogin, exigirAdmin } from "../lib/supabase.mjs";
 import { runResultProtection } from "../lib/ccm-economic-protection.mjs";
+import { config } from "../lib/config.mjs";
 
 const outbox = Router();
 
@@ -18,8 +19,16 @@ function responderErro(res, e) {
   return res.status(500).json({ ok: false, erro: "Erro interno." });
 }
 
+function exigirOutboxApiKey(req, res, next) {
+  const key = config.outboxApiKey;
+  if (!key) return res.status(503).json({ ok: false, erro: "OUTBOX_API_KEY não configurada." });
+  const provided = (req.headers["x-outbox-key"] || "").toString().trim();
+  if (!provided || provided !== key) return res.status(401).json({ ok: false, erro: "Chave inválida." });
+  next();
+}
+
 /** GET /api/outbox?status=pending&limit=50 — polling pelo multigiro-wpp */
-outbox.get("/", async (req, res) => {
+outbox.get("/", exigirOutboxApiKey, async (req, res) => {
   try {
     const status = req.query.status || "pending";
     const limit = Math.min(Number(req.query.limit) || 50, 200);
@@ -37,7 +46,7 @@ outbox.get("/", async (req, res) => {
 });
 
 /** PATCH /api/outbox — mark items as sent/failed */
-outbox.patch("/", async (req, res) => {
+outbox.patch("/", exigirOutboxApiKey, async (req, res) => {
   try {
     const updates = req.body?.updates;
     if (!Array.isArray(updates) || !updates.length) throw new ErroPedido(400, "updates[] obrigatório.");
@@ -65,6 +74,73 @@ outbox.post("/validate-token", async (req, res) => {
     if (error) throw new ErroPedido(500, error.message);
     if (!data?.ok) throw new ErroPedido(401, data?.error || "Token inválido ou expirado.");
     res.json(data);
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** GET /api/outbox/guest-order/:token — fetch order summary for guest link (B10) */
+outbox.get("/guest-order/:token", async (req, res) => {
+  try {
+    const token = String(req.params.token || "").trim();
+    if (!token || token.length !== 64) throw new ErroPedido(400, "Token inválido.");
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const { data: tv, error: tvErr } = await db().rpc("validate_order_token", { p_token_hash: tokenHash });
+    if (tvErr) throw new ErroPedido(500, tvErr.message);
+    if (!tv?.ok) throw new ErroPedido(401, tv?.error || "Token inválido ou expirado.");
+
+    const orderId = tv.order_id;
+    const SAFE_ORDER_COLS = "id, code, created_at, order_status, payment_status, payment_method, total_centavos, subtotal_centavos, discount_centavos, freight_centavos, wholesale_savings_centavos, items_count, delivery_method, address, paid_at, pix_expires_at, customer_acceptance_required, customer_accepted_at, discount_commercial_centavos, discount_credit_centavos";
+    const SAFE_ITEM_COLS = "id, product_id, name, sku, image, unit, qty, price_tier, unit_price_centavos, retail_price_centavos, line_centavos, qty_confirmed, removal_reason";
+
+    const [orderRes, itemsRes] = await Promise.all([
+      db().from("orders").select(SAFE_ORDER_COLS).eq("id", orderId).single(),
+      db().from("order_items").select(SAFE_ITEM_COLS).eq("order_id", orderId).order("created_at"),
+    ]);
+    if (orderRes.error || !orderRes.data) throw new ErroPedido(404, "Pedido não encontrado.");
+
+    res.json({
+      ok: true,
+      order: orderRes.data,
+      items: itemsRes.data ?? [],
+    });
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** POST /api/outbox/guest-pay/:token — initiate Pix payment via guest token (B10) */
+outbox.post("/guest-pay/:token", async (req, res) => {
+  try {
+    const token = String(req.params.token || "").trim();
+    if (!token || token.length !== 64) throw new ErroPedido(400, "Token inválido.");
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const { data: tv, error: tvErr } = await db().rpc("validate_order_token", { p_token_hash: tokenHash });
+    if (tvErr) throw new ErroPedido(500, tvErr.message);
+    if (!tv?.ok) throw new ErroPedido(401, tv?.error || "Token inválido ou expirado.");
+    if (tv.scope !== "read_pay") throw new ErroPedido(403, "Token sem permissão de pagamento.");
+    if (tv.order_status !== "aguardando-pagamento") throw new ErroPedido(422, "Pedido não está aguardando pagamento.");
+    if (tv.payment_status === "pago") throw new ErroPedido(409, "Pedido já pago.");
+
+    const result = await criarPix({ orderId: tv.order_id, clientTag: "guest-link" });
+    res.json(result);
+  } catch (e) {
+    responderErro(res, e);
+  }
+});
+
+/** GET /api/outbox/guest-pix-status/:token — check Pix payment status via guest token */
+outbox.get("/guest-pix-status/:token", async (req, res) => {
+  try {
+    const token = String(req.params.token || "").trim();
+    if (!token || token.length !== 64) throw new ErroPedido(400, "Token inválido.");
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const { data: tv, error: tvErr } = await db().rpc("validate_order_token", { p_token_hash: tokenHash });
+    if (tvErr) throw new ErroPedido(500, tvErr.message);
+    if (!tv?.ok) throw new ErroPedido(401, tv?.error || "Token inválido ou expirado.");
+
+    const result = await statusPix(tv.order_id);
+    res.json(result);
   } catch (e) {
     responderErro(res, e);
   }

@@ -10,6 +10,7 @@ import {
   Boxes,
   Calculator,
   ClipboardCheck,
+  CreditCard,
   ExternalLink,
   LayoutDashboard,
   Layers,
@@ -53,6 +54,9 @@ const NAV = [
   { href: "/admin/colaboradores", label: "Colaboradores", icon: UserCog },
   { href: "/admin/integracoes", label: "Integrações", icon: Plug },
   { href: "/admin/configuracoes", label: "Configurações", icon: Settings },
+  ...(process.env.NEXT_PUBLIC_SUPABASE_URL?.includes("xzvgukvmodlrujnnkfbc")
+    ? [{ href: "/admin/sandbox/pagamentos", label: "Pay Sandbox", icon: CreditCard }]
+    : []),
 ];
 
 export function AdminShell({ children, adminName, pendentes, pendenciaCount = 0, registrationCount = 0 }: { children: React.ReactNode; adminName: string; pendentes: number; pendenciaCount?: number; registrationCount?: number }) {

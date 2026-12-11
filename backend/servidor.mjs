@@ -18,6 +18,7 @@ import recebimento from "./routes/recebimento.mjs";
 import shipments from "./routes/shipments.mjs";
 import fiscal from "./routes/fiscal.mjs";
 import outbox from "./routes/outbox.mjs";
+import sandbox from "./routes/sandbox.mjs";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -69,6 +70,7 @@ app.use("/api/recebimento", recebimento);
 app.use("/api/shipments", shipments);
 app.use("/api/fiscal", fiscal);
 app.use("/api/outbox", outbox);
+app.use("/api/sandbox", sandbox);
 
 app.use((_req, res) => res.status(404).json({ ok: false, erro: "rota não encontrada" }));
 app.use((err, _req, res, next) => {

@@ -8,7 +8,7 @@ import { BuyBox } from "@/components/product/buy-box";
 import { ProductGallery } from "@/components/product/product-gallery";
 import { ProductRail } from "@/components/product/product-rail";
 import { Rating } from "@/components/product/rating";
-import { getCategory, getProductBySlug, getProducts, getRelatedProducts } from "@/lib/data/catalog";
+import { getCategory, getGlobalCutoffTime, getProductBySlug, getProducts, getRelatedProducts } from "@/lib/data/catalog";
 import { offerDiscountPct } from "@/lib/pricing";
 import { site } from "@/lib/site";
 import { formatUnit } from "@/lib/utils/format";
@@ -38,7 +38,7 @@ export default async function ProductPage({ params }: Props) {
   const product = await getProductBySlug(slug);
   if (!product) notFound();
 
-  const [category, related] = await Promise.all([getCategory(product.categorySlug), getRelatedProducts(product, 10)]);
+  const [category, related, globalCutoff] = await Promise.all([getCategory(product.categorySlug), getRelatedProducts(product, 10), getGlobalCutoffTime()]);
   const sub = category?.children.find((s) => s.slug === product.subcategorySlug);
   const off = offerDiscountPct(product);
 
@@ -93,7 +93,7 @@ export default async function ProductPage({ params }: Props) {
             <p className="mt-4 text-[0.95rem] leading-relaxed text-brand-ink">{product.shortDescription}</p>
 
             <div className="mt-6">
-              <BuyBox product={product} />
+              <BuyBox product={product} globalCutoff={globalCutoff} />
             </div>
           </div>
         </div>

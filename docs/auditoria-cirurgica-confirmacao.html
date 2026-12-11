@@ -1,0 +1,698 @@
+<title>Auditoria Cirúrgica Confirmação</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: single-column technical document with code blocks and flow diagrams */
+:root {
+  --bg: #fafaf9;
+  --fg: #1c1917;
+  --fg-soft: #57534e;
+  --accent: #0060c8;
+  --accent-soft: #dbeafe;
+  --surface: #ffffff;
+  --border: #e7e5e4;
+  --code-bg: #f5f5f4;
+  --warn: #c2410c;
+  --warn-bg: #fff7ed;
+  --ok: #15803d;
+  --ok-bg: #f0fdf4;
+  --crit: #b91c1c;
+  --crit-bg: #fef2f2;
+  --blue-bg: #eff6ff;
+  --yellow: #a16207;
+  --yellow-bg: #fefce8;
+  --heading: 'Space Grotesk', system-ui, sans-serif;
+  --body: 'Inter', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1a1a;
+    --fg: #e7e5e4;
+    --fg-soft: #a8a29e;
+    --accent: #60a5fa;
+    --accent-soft: #1e3a5f;
+    --surface: #262626;
+    --border: #3f3f3f;
+    --code-bg: #2a2a2a;
+    --warn: #fb923c;
+    --warn-bg: #3b2008;
+    --ok: #4ade80;
+    --ok-bg: #0a2e14;
+    --crit: #f87171;
+    --crit-bg: #3b1010;
+    --blue-bg: #172554;
+    --yellow: #fbbf24;
+    --yellow-bg: #3b2f08;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1a1a1a;
+  --fg: #e7e5e4;
+  --fg-soft: #a8a29e;
+  --accent: #60a5fa;
+  --accent-soft: #1e3a5f;
+  --surface: #262626;
+  --border: #3f3f3f;
+  --code-bg: #2a2a2a;
+  --warn: #fb923c;
+  --warn-bg: #3b2008;
+  --ok: #4ade80;
+  --ok-bg: #0a2e14;
+  --crit: #f87171;
+  --crit-bg: #3b1010;
+  --blue-bg: #172554;
+  --yellow: #fbbf24;
+  --yellow-bg: #3b2f08;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--body);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2rem;
+  max-width: 52rem;
+  margin: 0 auto;
+}
+h1 { font-family: var(--heading); font-size: 1.75rem; font-weight: 700; line-height: 1.2; margin: 0 0 0.25rem; text-wrap: balance; color: var(--fg); }
+h2 { font-family: var(--heading); font-size: 1.25rem; font-weight: 600; margin: 2.5rem 0 0.75rem; padding-bottom: 0.5rem; border-bottom: 2px solid var(--accent); color: var(--fg); text-wrap: balance; }
+h3 { font-family: var(--heading); font-size: 1.05rem; font-weight: 600; margin: 1.75rem 0 0.5rem; color: var(--fg); }
+h4 { font-family: var(--heading); font-size: 0.95rem; font-weight: 600; margin: 1.25rem 0 0.35rem; color: var(--fg-soft); text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.8rem; }
+p { margin: 0 0 0.75rem; }
+.subtitle { color: var(--fg-soft); font-size: 0.95rem; margin-bottom: 2rem; }
+.toc { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem 1.5rem; margin-bottom: 2.5rem; }
+.toc h3 { margin: 0 0 0.75rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-soft); }
+.toc ol { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.toc a { color: var(--accent); text-decoration: none; font-size: 0.875rem; }
+.toc a:hover { text-decoration: underline; }
+code { font-family: 'SF Mono', 'Consolas', 'Monaco', monospace; font-size: 0.84em; background: var(--code-bg); padding: 0.15em 0.4em; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: 1rem 1.25rem; overflow-x: auto; font-size: 0.82rem; line-height: 1.6; margin: 0.75rem 0 1rem; }
+pre code { background: none; padding: 0; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; margin: 0.75rem 0; }
+.card-warn { border-left: 4px solid var(--warn); background: var(--warn-bg); }
+.card-ok { border-left: 4px solid var(--ok); background: var(--ok-bg); }
+.card-crit { border-left: 4px solid var(--crit); background: var(--crit-bg); }
+.card-blue { border-left: 4px solid var(--accent); background: var(--blue-bg); }
+.card-yellow { border-left: 4px solid var(--yellow); background: var(--yellow-bg); }
+.badge { display: inline-block; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.2em 0.6em; border-radius: 4px; }
+.badge-crit { background: var(--crit-bg); color: var(--crit); border: 1px solid var(--crit); }
+.badge-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+.badge-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok); }
+.badge-blue { background: var(--blue-bg); color: var(--accent); border: 1px solid var(--accent); }
+table { width: 100%; border-collapse: collapse; margin: 0.75rem 0 1rem; font-size: 0.85rem; }
+th { text-align: left; font-weight: 600; padding: 0.6rem 0.75rem; border-bottom: 2px solid var(--border); color: var(--fg-soft); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+tr:last-child td { border-bottom: none; }
+.overflow-x { overflow-x: auto; }
+.flow-diagram { font-family: 'SF Mono', 'Consolas', monospace; font-size: 0.82rem; white-space: pre; line-height: 1.5; }
+.flow-step { display: inline-block; padding: 0.3em 0.7em; border: 1px solid var(--border); border-radius: 4px; margin: 0.15em; background: var(--surface); font-size: 0.82rem; }
+.flow-step-new { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.flow-arrow { color: var(--fg-soft); margin: 0 0.25em; }
+.ref { color: var(--fg-soft); font-size: 0.82rem; font-style: italic; }
+ul, ol { padding-left: 1.5rem; margin: 0.5rem 0 1rem; }
+li { margin-bottom: 0.3rem; }
+strong { font-weight: 600; }
+.sep { height: 1px; background: var(--border); margin: 2rem 0; border: none; }
+@media (max-width: 600px) {
+  h1 { font-size: 1.35rem; }
+  h2 { font-size: 1.1rem; }
+  pre { font-size: 0.78rem; padding: 0.75rem; }
+  table { font-size: 0.8rem; }
+  th, td { padding: 0.4rem 0.5rem; }
+}
+</style>
+
+<h1>Auditoria Cirurgica: aguardando_confirmacao</h1>
+<p class="subtitle">Trace completo do fluxo pedido &rarr; estoque &rarr; pagamento &rarr; PO &mdash; menor mudanca para inserir confirmacao de fornecedor. <strong>18 Nov 2026</strong></p>
+
+<nav class="toc">
+<h3>Indice</h3>
+<ol>
+<li><a href="#s1">Fluxo atual exato (10 etapas)</a></li>
+<li><a href="#s2">Estoque &mdash; ponto critico</a></li>
+<li><a href="#s3">Shipments</a></li>
+<li><a href="#s4">Pagamento &mdash; gating</a></li>
+<li><a href="#s5">Confirmacao parcial</a></li>
+<li><a href="#s6">Preco travado</a></li>
+<li><a href="#s7">Purchase requirements / PO</a></li>
+<li><a href="#s8">Cancelamento</a></li>
+<li><a href="#s9">Proposta minima</a></li>
+<li><a href="#s10">P0 revisados</a></li>
+<li><a href="#s11">Arquivos que mudariam</a></li>
+</ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. Fluxo atual exato</h2>
+
+<h3>Diagrama textual</h3>
+<pre><code>CLIENTE: clique "Enviar pedido"
+   |
+   v
+[checkout-form.tsx] ----POST /criar-pedido----> [backend/routes/pagamentos.mjs:17]
+   |                                                     |
+   v                                                     v
+                                              [backend/lib/pedido.mjs:criarPedido()]
+                                                     |
+   ETAPA 1: Validacao (nome, CPF, phone, email, CEP, rate-limit)
+   ETAPA 2: montarItens() -- valida active, stock, qty, max_per_order
+   ETAPA 3: calcularTotais() -- retail, wholesale, secao, Pix, primeira compra, frete
+   ETAPA 4: statusIniciais(paymentMethod) -- define order_status + payment_status
+   ETAPA 5: computeShipments(itens, delivery, frete) -- agrupa por promessa
+   ETAPA 6: db.rpc("create_order_atomic", {order, items, shipments})
+            |-- LOCK products FOR UPDATE
+            |-- DECREMENTA stock (products.stock -= qty)
+            |-- INSERT order (stock_reserved = true)
+            |-- INSERT order_items
+            |-- INSERT order_shipments + vincula items
+            |-- RETURN {id, code, status...}
+   ETAPA 7: registrarEvento("criado")
+            |
+            v
+   [RETORNO AO FRONTEND: orderId, orderCode, orderStatus]
+            |
+   SE paymentMethod == "pix":
+     v
+   [payment-step.tsx] ----POST /pix----> criarPix()
+     |-- guardaPedidoPagavel(order)   -- checa: nao cancelado, nao estornando, total > 0
+     |-- adquirirLockPagamento()
+     |-- gateway.criarCobrancaPix()
+     |-- grava pix_qr_code, pix_expires_at
+     v
+   [pix-panel.tsx] exibe QR code, poll /pix/:id/status
+
+   SE paymentMethod == "cartao-*":
+     v
+   [card-panel.tsx] ----POST /cartao----> cobrarCartao()
+     |-- guardaPedidoPagavel(order)
+     |-- adquirirLockPagamento()
+     |-- gateway.criarPagamentoCartao()
+     |-- SE aprovado: confirmarPedidoPago()
+
+   ETAPA 8: confirmarPedidoPago(orderId)  [pagamentos.mjs:90]
+     |-- UPDATE payment_status = "pago"
+     |-- SE order_status == "aguardando-pagamento": UPDATE order_status = "em-separacao"
+     |-- registrarEvento("pagamento-confirmado")
+     |-- db.rpc("materialize_order_requirements", {p_order_id})
+
+   ETAPA 9: materialize_order_requirements  [migration 0028]
+     |-- Verifica payment_status == "pago"
+     |-- Para cada order_item sem requirements_materialized_at:
+     |   |-- Le supplier_commercial_terms (dias_pedido)
+     |   |-- Calcula cycle_date (cutoff + proximos dias de pedido)
+     |   |-- Acumula ou cria purchase_requirement (pending)
+     |   |-- Marca requirements_materialized_at = now()
+
+   ETAPA 10: consolidate_cycle_purchase_orders(cycle_date)  [migration 0029]
+     |-- Admin executa manualmente (botao "Gerar POs")
+     |-- Para cada fornecedor com requirements pending no ciclo:
+     |   |-- Pula se ja existe PO nao-cancelado
+     |   |-- generate_purchase_order(supplier, cycle_date)
+     |   |-- Vincula requirements ao PO</code></pre>
+
+<h3>Mapa de funcoes/RPCs por etapa</h3>
+<div class="overflow-x">
+<table>
+<tr><th>#</th><th>Etapa</th><th>Arquivo</th><th>Funcao/RPC</th><th>Status antes</th><th>Status depois</th></tr>
+<tr><td>1</td><td>Validacao</td><td><code>backend/lib/pedido.mjs:231</code></td><td><code>criarPedido()</code></td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>2</td><td>Montar itens</td><td><code>backend/lib/pedido.mjs:96</code></td><td><code>montarItens()</code></td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>3</td><td>Totais</td><td><code>backend/lib/pedido.mjs:186</code></td><td><code>calcularTotais()</code></td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td>4</td><td>Status iniciais</td><td><code>backend/lib/pedido.mjs:224</code></td><td><code>statusIniciais()</code></td><td>&mdash;</td><td><code>aguardando-pagamento</code> ou <code>em-separacao</code></td></tr>
+<tr><td>5</td><td>Shipments</td><td><code>backend/lib/delivery-promise.mjs:155</code></td><td><code>computeShipments()</code></td><td>&mdash;</td><td><code>preparando</code> ou <code>aguardando_disp</code></td></tr>
+<tr><td>6</td><td>Atomic insert</td><td><code>migrations/0032</code></td><td><code>create_order_atomic()</code> RPC</td><td>&mdash;</td><td>stock decremented, order+items+shipments inserted</td></tr>
+<tr><td>7</td><td>Evento</td><td><code>backend/lib/supabase.mjs</code></td><td><code>registrarEvento()</code></td><td>&mdash;</td><td>order_events row</td></tr>
+<tr><td>8</td><td>Pagamento</td><td><code>backend/lib/pagamentos.mjs:90</code></td><td><code>confirmarPedidoPago()</code></td><td><code>aguardando-pagamento</code></td><td><code>em-separacao</code> + <code>pago</code></td></tr>
+<tr><td>9</td><td>Requirements</td><td><code>migrations/0028</code></td><td><code>materialize_order_requirements()</code> RPC</td><td><code>pago</code></td><td>purchase_requirements criados</td></tr>
+<tr><td>10</td><td>PO</td><td><code>migrations/0029</code></td><td><code>consolidate_cycle_purchase_orders()</code> RPC</td><td>manual</td><td>supplier_purchase_orders gerados</td></tr>
+</table>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. Estoque &mdash; Ponto Critico</h2>
+
+<div class="card card-crit">
+<strong>Achado principal:</strong> <code>create_order_atomic</code> decrementa estoque IMEDIATAMENTE ao criar o pedido &mdash; ANTES de qualquer pagamento ou confirmacao.
+</div>
+
+<h3>Respostas ponto a ponto</h3>
+<div class="overflow-x">
+<table>
+<tr><th>Pergunta</th><th>Resposta</th></tr>
+<tr><td>Qual tabela?</td><td><code>products.stock</code> &mdash; unica coluna de estoque vendavel. Nao existe tabela separada de reserva.</td></tr>
+<tr><td>Quais colunas?</td><td><code>products.stock</code> (int, nullable &mdash; NULL = sem controle de estoque) + <code>orders.stock_reserved</code> (boolean)</td></tr>
+<tr><td>Quando decrementa?</td><td><strong>Dentro de <code>create_order_atomic</code></strong> (migration 0003/0032). Lock FOR UPDATE por id-order, UPDATE stock = stock - qty WHERE stock >= qty. Falha com <code>insufficient_stock</code> se nao tem.</td></tr>
+<tr><td>Quando devolve em cancelamento?</td><td><code>release_order_stock(p_order_id)</code> RPC &mdash; chamado por <code>cancelOrder()</code> e <code>moveOrder(to:"cancelado")</code>. SET stock_reserved=false, UPDATE products.stock += oi.qty. Idempotente via WHERE stock_reserved=true.</td></tr>
+<tr><td>Comportamento se pedido nunca for pago?</td><td><code>cleanupOrders()</code> (actions.ts:319) cancela pedidos <code>aguardando-pagamento</code> sem pagamento ha >24h, chama <code>release_order_stock</code>. <strong>Estoque fica preso por ate 24h.</strong></td></tr>
+<tr><td>Item removido antes do pagamento?</td><td><strong>NAO EXISTE mecanismo para remover item de pedido ja criado.</strong> order_items e imutavel apos create_order_atomic. Nao ha UPDATE nem DELETE em order_items em nenhum ponto do codigo.</td></tr>
+<tr><td>Risco de estoque preso?</td><td><strong>SIM.</strong> Janela de ate 24h (cleanup) para pedidos que nunca pagam. Para o novo fluxo com confirmacao, se <code>aguardando_confirmacao</code> durar >24h, cleanup atual CANCELARIA o pedido. Precisa ajustar.</td></tr>
+</table>
+</div>
+
+<h3>Semantica de estoque</h3>
+<pre><code>products.stock         = vendavel, decrementado IMEDIATAMENTE pelo checkout
+supplier_offers.stock  = ultimo conhecido do fornecedor (nao afetado por vendas)
+ccm_inventory          = estoque do CD (separado, para recebimento fisico)
+
+FLUXO ATUAL:
+  checkout -> create_order_atomic -> stock -= qty [IMEDIATO]
+  cancelamento -> release_order_stock -> stock += qty
+  cleanup 24h -> release_order_stock -> stock += qty
+
+NAO EXISTE: tabela de "reserva" separada, soft-lock, ou two-phase commit.</code></pre>
+
+<div class="card card-warn">
+<strong>Implicacao para <code>aguardando_confirmacao</code>:</strong> O estoque JA sera decrementado quando o pedido nascer. Isso e BIVO &mdash; se nao decrementar, outro cliente pode comprar o mesmo item durante a janela de confirmacao. Manter decremento imediato e o caminho mais seguro. Mas cleanup 24h precisa ignorar pedidos em <code>aguardando_confirmacao</code>.
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. Shipments</h2>
+
+<h3>Estado atual</h3>
+<ul>
+<li>Shipments sao criados <strong>dentro de <code>create_order_atomic</code></strong>, na mesma transacao do pedido</li>
+<li><code>computeShipments()</code> roda ANTES do RPC &mdash; agrupa por <code>expectedAvailabilityDate</code> com tolerancia de 2 dias uteis</li>
+<li>Cada shipment recebe status <code>preparando</code> ou <code>aguardando_disponibilidade</code></li>
+<li>Itens sao vinculados via <code>order_items.shipment_id</code></li>
+<li>Shipment <strong>depende so da promessa de data</strong>, NAO do fornecedor diretamente (embora a data venha do fornecedor)</li>
+</ul>
+
+<h3>Se um item for removido na confirmacao</h3>
+
+<div class="card card-crit">
+<strong>Problema:</strong> Nao existe mecanismo para "remover item de pedido" hoje. <code>order_items</code> e INSERT-only. Se confirmarmos parcialmente (ex: 8 de 10 itens), precisamos de um mecanismo novo para:
+<ol>
+<li>Marcar itens como removidos/indisponiveis</li>
+<li>Recalcular totais</li>
+<li>Recalcular frete</li>
+<li>Recalcular shipments (ou nao)</li>
+<li>Devolver estoque dos itens removidos</li>
+</ol>
+</div>
+
+<h3>Opcoes para shipments</h3>
+<div class="overflow-x">
+<table>
+<tr><th>Opcao</th><th>Descricao</th><th>Mudanca</th><th>Risco</th></tr>
+<tr>
+<td><span class="badge badge-ok">RECOMENDADA</span><br>Manter shipments na criacao</td>
+<td>Shipments nascem com o pedido (como hoje). Se confirmacao parcial remover itens, DELETE ou soft-delete dos itens + recalculo do shipment (pode ficar vazio e ser removido). Status do shipment nao muda.</td>
+<td>Baixa &mdash; adicionar logica de "remover itens de shipment"</td>
+<td>Baixo &mdash; shipment vazio precisa ser tratado</td>
+</tr>
+<tr>
+<td>Criar shipments so apos confirmacao</td>
+<td>Pedido nasce sem shipments. Apos confirmacao, rodar <code>computeShipments</code> e inserir. </td>
+<td>Alta &mdash; mudar RPC atomic, mudar frontend (pedido sem shipment), mudar toda a cadeia</td>
+<td>Alto &mdash; backward compat, frontend depende de shipments existirem</td>
+</tr>
+</table>
+</div>
+
+<div class="card card-ok">
+<strong>Recomendacao:</strong> Manter shipments na criacao do pedido. Se confirmacao parcial remover itens, recalcular (ou aceitar que shipments ficam ligeiramente "maiores" que o real &mdash; operacionalmente isso e ok para o piloto). Rematerializar shipments e uma otimizacao futura.
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. Pagamento &mdash; Gating</h2>
+
+<h3>Pontos de entrada de pagamento</h3>
+<div class="overflow-x">
+<table>
+<tr><th>Endpoint</th><th>Funcao</th><th>Gating atual</th></tr>
+<tr><td><code>POST /pix</code></td><td><code>criarPix()</code></td><td><code>guardaPedidoPagavel()</code>: nao cancelado, nao estornando, total > 0</td></tr>
+<tr><td><code>GET /pix/:id/status</code></td><td><code>statusPix()</code></td><td>Leitura; se pago, chama <code>confirmarPedidoPago()</code></td></tr>
+<tr><td><code>POST /cartao</code></td><td><code>cobrarCartao()</code></td><td><code>guardaPedidoPagavel()</code>: idem</td></tr>
+<tr><td><code>POST /webhook</code></td><td><code>webhook()</code></td><td>Reconsulta gateway; se aprovado, chama <code>confirmarPedidoPago()</code></td></tr>
+<tr><td>Admin: <code>confirmPayment()</code></td><td>Server action</td><td>Checa <code>payment_status !== "pago"</code></td></tr>
+</table>
+</div>
+
+<h3>Analise da funcao <code>guardaPedidoPagavel</code></h3>
+<pre><code>// pagamentos.mjs:117
+function guardaPedidoPagavel(order) {
+  if (!order) throw new ErroPedido(404, "Pedido não encontrado.");
+  if (order.order_status === "cancelado") throw new ErroPedido(409, "Pedido cancelado.");
+  if (["estornado", "processando", "incerto"].includes(order.refund_status || ""))
+    throw new ErroPedido(409, "Pedido em estorno.");
+  if (Number(order.total_centavos) < 1) throw new ErroPedido(400, "Valor do pedido inválido.");
+  // ⚠️  NÃO VERIFICA order_status === "aguardando-pagamento"
+  // ⚠️  Qualquer status NÃO-cancelado pode iniciar pagamento
+}</code></pre>
+
+<div class="card card-crit">
+<strong>VULNERABILIDADE CONFIRMADA:</strong> <code>guardaPedidoPagavel</code> NAO verifica se <code>order_status</code> esta em um estado que permite pagamento. Qualquer pedido nao-cancelado pode ter pagamento iniciado &mdash; mesmo <code>em-separacao</code>, <code>separados</code>, <code>pagos</code>, ou o futuro <code>aguardando_confirmacao</code>.
+<br><br>
+<strong>Gating proposto (server-side):</strong>
+<pre><code>// ADICIONAR em guardaPedidoPagavel:
+const PAGAMENTO_PERMITIDO = new Set(["aguardando-pagamento"]);
+if (!PAGAMENTO_PERMITIDO.has(order.order_status)) {
+  throw new ErroPedido(409, "Pedido não está pronto para pagamento.");
+}</code></pre>
+<strong>Webhook:</strong> O webhook Cielo ja chama <code>confirmarPedidoPago()</code> que faz UPDATE WHERE payment_status != "pago". Mas se um Pix foi gerado ANTES do status mudar para <code>aguardando_confirmacao</code>, o webhook ainda processaria. Para o piloto com <code>aguardando_confirmacao</code> ANTES do pagamento, isso nao e risco (Pix nunca seria gerado nesse status).
+</div>
+
+<h3>Gating completo &mdash; 5 pontos</h3>
+<ol>
+<li><code>guardaPedidoPagavel()</code> &mdash; adicionar check de <code>order_status</code> <span class="badge badge-crit">BLOQUEADOR</span></li>
+<li><code>criarPix()</code> &mdash; ja chama guarda <span class="badge badge-ok">PROTEGIDO</span></li>
+<li><code>cobrarCartao()</code> &mdash; ja chama guarda <span class="badge badge-ok">PROTEGIDO</span></li>
+<li><code>webhook()</code> &mdash; reconsulta; <code>confirmarPedidoPago</code> e idempotente; nao gera cobranca nova <span class="badge badge-ok">SEGURO</span></li>
+<li><code>confirmPayment()</code> admin &mdash; adicionar guard <span class="badge badge-warn">AJUSTE</span></li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. Confirmacao Parcial</h2>
+
+<h3>Fluxo desejado vs suporte atual</h3>
+<div class="overflow-x">
+<table>
+<tr><th>Passo do fluxo</th><th>Suporte hoje?</th><th>O que falta?</th></tr>
+<tr><td>1. Pedido nasce <code>aguardando_confirmacao</code></td><td>NAO</td><td>Novo status em <code>statusIniciais()</code> + CHECK constraint + FLUXO map</td></tr>
+<tr><td>2. Funcionario fala com fornecedor</td><td>Fora do sistema</td><td>Nada (manual)</td></tr>
+<tr><td>3. Abre pedido no CCM</td><td>SIM</td><td>Nenhuma &mdash; admin/compras ja ve pedidos</td></tr>
+<tr><td>4. Confirma itens disponiveis</td><td>NAO</td><td>Action de confirmar pedido (mover para <code>aguardando-pagamento</code>)</td></tr>
+<tr><td>5. Remove itens indisponiveis</td><td>NAO</td><td>Action de remover item + devolver estoque parcial</td></tr>
+<tr><td>6. Recalcula total</td><td>PARCIAL &mdash; <code>calcularTotais</code> existe puro</td><td>RPC ou action que recalcule totais de order a partir dos itens restantes</td></tr>
+<tr><td>7. Recalcula promises/shipments</td><td>PARCIAL &mdash; <code>computeShipments</code> existe</td><td>Pode ser deferido (shipments ja existem; ajuste fino futuro)</td></tr>
+<tr><td>8. Libera pagamento</td><td>SIM &mdash; mover status</td><td>Apenas mudar <code>order_status</code> para <code>aguardando-pagamento</code></td></tr>
+</table>
+</div>
+
+<h3>Invariantes que seriam quebrados</h3>
+<div class="card card-warn">
+<ol>
+<li><strong><code>order_items</code> e imutavel</strong> &mdash; nao existe UPDATE qty nem DELETE em order_items. Novo: precisa de <code>removed_at</code> (soft-delete) ou DELETE real com devolucao de estoque.</li>
+<li><strong><code>orders.total_centavos</code> etc. sao imutaveis apos criacao</strong> &mdash; precisa de RPC/action que recalcule. <code>pricing_version</code> ja existe para detectar mudanca &mdash; incrementar ao recalcular.</li>
+<li><strong><code>orders.items_count</code></strong> &mdash; precisa atualizar.</li>
+<li><strong><code>orders.supplier_ids[]</code></strong> &mdash; precisa recalcular se fornecedor inteiro removido.</li>
+<li><strong>Shipment vazio</strong> &mdash; se todos os itens de um shipment forem removidos, shipment fica orfao.</li>
+</ol>
+</div>
+
+<h3>Total e recalculavel?</h3>
+<p><strong>SIM.</strong> <code>calcularTotais()</code> e puro (pega itens + paymentMethod + deliveryMethod + settings). Pode ser chamado novamente com itens filtrados. Frete tambem e recalculavel via <code>calcularFrete()</code>.</p>
+
+<h3>Pix/card ja iniciado?</h3>
+<p><strong>NAO.</strong> Se o pedido nasce em <code>aguardando_confirmacao</code> e gating bloqueia pagamento nesse status, nenhuma cobranca sera gerada antes da confirmacao. O Pix so e criado quando o frontend chama <code>POST /pix</code> APOS ver <code>aguardando-pagamento</code>.</p>
+
+<h3>Eventos/auditoria suportam?</h3>
+<p><strong>SIM.</strong> <code>registrarEvento(orderId, type, data, actor)</code> e generico. Podemos registrar "confirmacao-parcial", "item-removido", "totais-recalculados" sem mudanca estrutural.</p>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. Preco Travado</h2>
+
+<h3>Como funciona hoje</h3>
+<pre><code>// montarItens() - pedido.mjs:140-142
+const unit = precoUnitarioCentavos(p, qty);    // calcula na hora da criacao
+const retail = centavos(p.retail_price);        // snapshot do varejo
+
+itens.push({
+  unit_price_centavos: unit,       // ← GRAVADO em order_items
+  retail_price_centavos: retail,   // ← GRAVADO em order_items
+  line_centavos: unit * qty,       // ← GRAVADO em order_items
+});</code></pre>
+
+<div class="card card-ok">
+<strong>Preco JA e travado no momento da criacao do pedido.</strong> <code>order_items.unit_price_centavos</code> e <code>retail_price_centavos</code> sao snapshot imutaveis. Nenhum UPDATE ou recalculo do preco unitario acontece apos a criacao. Se <code>products.retail_price</code> mudar no catalogo depois, o pedido mantem o preco original.
+</div>
+
+<h3>Verificacao adicional</h3>
+<ul>
+<li><code>supplier_cost_centavos</code> e <code>supplier_offer_id</code> tambem sao snapshot em order_items (migration 0025)</li>
+<li><code>pricing_version</code> em orders serve para detectar se o cliente confirma pagamento com preco desatualizado (<code>verificarPricingVersion</code> em pagamentos.mjs:124)</li>
+<li><strong>Para confirmacao parcial:</strong> o preco unitario dos itens restantes NAO muda. So o total e recalculado (soma dos line_centavos restantes + descontos + frete).</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. Purchase Requirements / PO</h2>
+
+<h3>Fluxo atual</h3>
+<pre><code>confirmarPedidoPago()
+   |
+   v
+materialize_order_requirements(orderId)   ← chamado AUTOMATICAMENTE
+   |
+   | GUARDA: "IF v_payment_status <> 'pago' THEN RETURN error"
+   |
+   v
+purchase_requirements (status = 'pending')
+   |
+   v
+consolidate_cycle_purchase_orders(cycle_date)   ← chamado MANUALMENTE pelo admin
+   |
+   v
+supplier_purchase_orders (PO real)</code></pre>
+
+<h3>Onde colocar payment gating?</h3>
+
+<div class="card card-blue">
+<h4>Analise das 3 opcoes</h4>
+
+<p><strong>A) <code>materialize_order_requirements</code>:</strong> JA tem guard &mdash; linha 57 do migration 0028: <code>IF v_payment_status &lt;&gt; 'pago' THEN RETURN error</code>. Se o pedido nao esta pago, requirements NAO sao gerados. <span class="badge badge-ok">JA PROTEGIDO</span></p>
+
+<p><strong>B) <code>consolidate_cycle_purchase_orders</code>:</strong> Opera sobre <code>purchase_requirements.status = 'pending'</code>. Se A funciona, requirements nao existem para pedidos nao pagos, logo B nunca os ve. <span class="badge badge-ok">PROTEGIDO POR A</span></p>
+
+<p><strong>C) Defesa em profundidade:</strong></p>
+</div>
+
+<div class="card card-ok">
+<strong>Recomendacao: A e suficiente. B e protegido por A.</strong>
+<br>Mas para defesa em profundidade, adicionar em <code>consolidate_cycle_purchase_orders</code> um JOIN que EXCLUA requirements cujo <code>source_order_id</code> aponte para order com <code>payment_status != 'pago'</code>. Custo: 1 linha de SQL. Risco: zero.
+</div>
+
+<h3>Conceitualmente &mdash; retries/races</h3>
+<ul>
+<li><strong>Race 1:</strong> Pedido pago, requirements materializados, admin gera PO. Depois admin remove item na confirmacao parcial. Requirements JA foram criados. &rarr; <strong>NAO ACONTECE com o novo fluxo</strong> porque confirmacao vem ANTES do pagamento.</li>
+<li><strong>Race 2:</strong> Dois pagamentos simultaneos (Pix + webhook). <code>confirmarPedidoPago</code> e idempotente (UPDATE WHERE payment_status != 'pago'). <code>materialize_order_requirements</code> e idempotente (WHERE requirements_materialized_at IS NULL). <span class="badge badge-ok">SEGURO</span></li>
+<li><strong>Race 3:</strong> Pedido confirmado parcialmente, pago, requirements materializados. Depois tentam remover item. &rarr; Nao deve ser permitido (confirmacao e irreversivel uma vez que pagamento inicia). Guard simples.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. Cancelamento</h2>
+
+<h3>Mecanismos existentes</h3>
+<div class="overflow-x">
+<table>
+<tr><th>Funcao</th><th>Arquivo</th><th>Devolve estoque?</th><th>Remove requirements?</th><th>Atualiza shipment?</th><th>Trata pagamento?</th></tr>
+<tr>
+<td><code>cancelOrder(orderId, motivo)</code></td>
+<td><code>admin/actions.ts:284</code></td>
+<td>SIM &mdash; <code>release_order_stock</code></td>
+<td>NAO</td>
+<td>NAO</td>
+<td>Bloqueia se <code>pago</code>: "estorne primeiro"</td>
+</tr>
+<tr>
+<td><code>moveOrder(id, "cancelado")</code></td>
+<td><code>admin/actions.ts:222</code></td>
+<td>SIM &mdash; <code>release_order_stock</code></td>
+<td>NAO</td>
+<td>NAO</td>
+<td>Nao checa (FLUXO map permite)</td>
+</tr>
+<tr>
+<td><code>cleanupOrders()</code></td>
+<td><code>admin/actions.ts:319</code></td>
+<td>SIM &mdash; <code>release_order_stock</code></td>
+<td>NAO</td>
+<td>NAO</td>
+<td>So cancela <code>aguardando-pagamento</code> >24h</td>
+</tr>
+<tr>
+<td><code>release_order_stock()</code> RPC</td>
+<td><code>migrations/0003</code></td>
+<td>SIM &mdash; stock += qty, stock_reserved=false</td>
+<td>&mdash;</td>
+<td>&mdash;</td>
+<td>&mdash;</td>
+</tr>
+</table>
+</div>
+
+<h3>Gaps no cancelamento</h3>
+<div class="card card-warn">
+<ol>
+<li><strong>Requirements nao sao removidos/cancelados</strong> &mdash; Se pedido pago e cancelado (via estorno + cancel), os requirements materializados NAO sao limpos. PO pode incluir itens de pedido cancelado. <span class="badge badge-crit">BUG EXISTENTE</span></li>
+<li><strong>Shipments nao sao cancelados</strong> &mdash; cancelOrder nao muda status dos shipments. Ficam em <code>preparando</code> para sempre. <span class="badge badge-warn">BUG EXISTENTE</span></li>
+<li><strong>Self-service nao existe</strong> &mdash; cancelOrder exige admin (via <code>assertAdmin</code> implicito no <code>run()</code>). Cliente nao pode cancelar proprio pedido.</li>
+</ol>
+</div>
+
+<h3>Core reutilizavel?</h3>
+<p><strong>SIM.</strong> <code>cancelOrder()</code> em <code>actions.ts:284</code> e reutilizavel como core. Para self-service futuro, basta criar uma action separada que:</p>
+<ol>
+<li>Verifica que usuario e dono do pedido (profile_id match)</li>
+<li>Verifica que pedido esta em status cancelavel (<code>aguardando_confirmacao</code> ou <code>aguardando-pagamento</code>)</li>
+<li>Chama a mesma logica: <code>release_order_stock</code> + UPDATE + evento</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="s9">9. Proposta Minima</h2>
+
+<h3>Validacao da hipotese contra o codigo</h3>
+
+<p>A hipotese do usuario: <code>aguardando_confirmacao</code> &rarr; <code>aguardando-pagamento</code> &rarr; fluxo atual.</p>
+
+<div class="card card-ok">
+<strong>HIPOTESE VALIDADA.</strong> O codigo suporta essa insercao com mudancas cirurgicas. A chave e que todo o fluxo de pagamento e PO tem guards baseados em status &mdash; basta inserir o novo status ANTES de <code>aguardando-pagamento</code>.
+</div>
+
+<h3>Fluxo proposto</h3>
+<pre><code>CHECKOUT
+   |
+   v
+create_order_atomic()
+   |-- stock decrementado ✓ (mantem comportamento atual)
+   |-- order_status = "aguardando-confirmacao"  ← NOVO (antes era "aguardando-pagamento")
+   |-- payment_status = "pendente" ✓
+   |-- shipments criados ✓ (mantem)
+   |
+   v
+[ADMIN/COMPRAS: painel de pedidos aguardando confirmacao]
+   |
+   |-- Funcionario liga para fornecedor
+   |-- Abre pedido no CCM
+   |-- Opcao A: Confirma TUDO → move para "aguardando-pagamento"
+   |-- Opcao B: Remove itens indisponiveis:
+   |     |-- soft-delete item (removed_at, removed_reason)
+   |     |-- release_order_stock PARCIAL (so itens removidos)
+   |     |-- recalcula totais (subtotal, desconto, frete, total)
+   |     |-- incrementa pricing_version
+   |     |-- registra evento "confirmacao-parcial"
+   |     |-- move para "aguardando-pagamento"
+   |
+   v
+"aguardando-pagamento"
+   |-- Frontend mostra link de pagamento (Pix, cartao)
+   |-- guardaPedidoPagavel permite (com novo check de status)
+   |
+   v
+[FLUXO ATUAL INTACTO: pagamento → em-separacao → separados → pagos → arquivados]</code></pre>
+
+<h3>Menor arquitetura &mdash; 7 mudancas</h3>
+<div class="overflow-x">
+<table>
+<tr><th>#</th><th>Mudanca</th><th>Tipo</th><th>Risco</th></tr>
+<tr><td>M1</td><td>Migration: ADD <code>aguardando-confirmacao</code> ao CHECK constraint de <code>orders.order_status</code></td><td>SQL</td><td>Baixo &mdash; ADD valor a enum</td></tr>
+<tr><td>M2</td><td><code>statusIniciais()</code>: retornar <code>aguardando-confirmacao</code> em vez de <code>aguardando-pagamento</code> (exceto na-entrega)</td><td>JS (1 linha)</td><td>Baixo</td></tr>
+<tr><td>M3</td><td><code>guardaPedidoPagavel()</code>: adicionar check <code>order_status IN ('aguardando-pagamento')</code></td><td>JS (3 linhas)</td><td>Baixo &mdash; fail-closed</td></tr>
+<tr><td>M4</td><td>FLUXO map em <code>admin/actions.ts</code>: adicionar <code>aguardando-confirmacao: ["aguardando-pagamento", "cancelado"]</code></td><td>TS (1 linha)</td><td>Baixo</td></tr>
+<tr><td>M5</td><td>Action <code>confirmOrder()</code>: move <code>aguardando-confirmacao → aguardando-pagamento</code> + evento</td><td>TS (~20 linhas)</td><td>Baixo</td></tr>
+<tr><td>M6</td><td>Action <code>removeOrderItem()</code>: soft-delete + devolver estoque + recalcular total + pricing_version++</td><td>TS + SQL (~60 linhas)</td><td>Medio &mdash; nucleo da mudanca</td></tr>
+<tr><td>M7</td><td><code>cleanupOrders()</code>: NAO cancelar pedidos em <code>aguardando-confirmacao</code></td><td>TS (1 condicao)</td><td>Baixo</td></tr>
+</table>
+</div>
+
+<h3>O que NAO muda</h3>
+<ul>
+<li><code>create_order_atomic</code> RPC &mdash; nenhuma alteracao</li>
+<li><code>computeShipments</code> &mdash; nenhuma alteracao</li>
+<li><code>materialize_order_requirements</code> &mdash; guard de <code>pago</code> ja impede</li>
+<li><code>consolidate_cycle_purchase_orders</code> &mdash; nenhuma alteracao (protegido por R9)</li>
+<li><code>confirmarPedidoPago</code> &mdash; nenhuma alteracao</li>
+<li><code>release_order_stock</code> &mdash; nenhuma alteracao</li>
+<li>Frontend de pagamento (Pix/cartao) &mdash; nenhuma alteracao (so ve quando status e <code>aguardando-pagamento</code>)</li>
+<li>Frontend de checkout &mdash; mudanca minima (pagina de sucesso mostra "aguardando confirmacao")</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s10">10. P0 Revisados</h2>
+
+<div class="overflow-x">
+<table>
+<tr><th>Item</th><th>Classificacao</th><th>Justificativa tecnica</th></tr>
+<tr>
+<td><strong>Workflow <code>aguardando_confirmacao</code></strong><br>(M1-M2, M4-M5, M7)</td>
+<td><span class="badge badge-crit">BLOQUEADOR DO PILOTO</span></td>
+<td>Sem o status intermediario, o pedido vai direto para pagamento. Nao ha como o operador confirmar disponibilidade com o fornecedor antes. E a razao de existir da Etapa 2. Implementacao: ~5 mudancas cirurgicas, nenhuma no RPC atomic.</td>
+</tr>
+<tr>
+<td><strong>Payment gating PO</strong><br>(M3 &mdash; <code>guardaPedidoPagavel</code>)</td>
+<td><span class="badge badge-crit">BLOQUEADOR DO PILOTO</span></td>
+<td>Sem gating, um cliente pode chamar <code>POST /pix</code> diretamente enquanto pedido esta em <code>aguardando-confirmacao</code> e gerar cobranca. Mesmo que frontend nao mostre botao, o endpoint e publico. 3 linhas de codigo, zero risco, fail-closed.</td>
+</tr>
+<tr>
+<td><strong>Remocao de item / confirmacao parcial</strong><br>(M6)</td>
+<td><span class="badge badge-warn">IMPORTANTE MAS PODE SER MANUAL</span></td>
+<td>Para o piloto, se um item nao estiver disponivel, o operador pode CANCELAR o pedido inteiro e pedir ao cliente que faca novo. NAO e ideal, mas debloqueia o piloto sem a complexidade de M6 (soft-delete + recalculo + estoque parcial). M6 pode vir na iteracao seguinte.</td>
+</tr>
+<tr>
+<td><strong>Cancelamento self-service</strong></td>
+<td><span class="badge badge-blue">AJUSTE NAO BLOQUEANTE</span></td>
+<td>Core de cancelamento JA existe (<code>cancelOrder</code> + <code>release_order_stock</code>). Para piloto, operador cancela manualmente. Self-service e apenas guard diferente (profile_id match) + botao no frontend. Pode vir depois sem risco arquitetural.</td>
+</tr>
+<tr>
+<td><strong>WhatsApp link pagamento</strong></td>
+<td><span class="badge badge-blue">AJUSTE NAO BLOQUEANTE</span></td>
+<td>Nao e bloqueante: o cliente pode acessar <code>/conta/pedidos/CODE</code> e pagar la. WhatsApp e convenience. Templates Meta ja existem (projeto multigiro-wpp). Integracao pode vir depois.</td>
+</tr>
+<tr>
+<td><strong>Reordenacao pedido minimo</strong></td>
+<td><span class="badge badge-blue">AJUSTE NAO BLOQUEANTE</span></td>
+<td>As 4 opcoes ja existem em <code>minimum-order.ts</code>. A ordem de apresentacao e CSS/UX, nao logica. Pode ser ajustada a qualquer momento sem migration ou mudanca de backend.</td>
+</tr>
+</table>
+</div>
+
+<h3>Resumo: MVP do piloto</h3>
+<div class="card card-ok">
+<strong>2 mudancas bloqueadoras:</strong>
+<ol>
+<li>Status <code>aguardando-confirmacao</code> + fluxo no admin (M1, M2, M4, M5, M7)</li>
+<li>Payment gating em <code>guardaPedidoPagavel</code> (M3)</li>
+</ol>
+<strong>Estimativa:</strong> ~1 migration (ALTER CHECK) + ~80 linhas de TS/JS. Nenhuma mudanca no RPC atomic. Nenhuma mudanca no frontend de pagamento. Fluxo existente intacto para pedidos ja criados.
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s11">11. Arquivos que mudariam</h2>
+
+<h4>Migration (1 nova)</h4>
+<div class="overflow-x">
+<table>
+<tr><th>Arquivo</th><th>Mudanca</th></tr>
+<tr><td><code>supabase/migrations/0047_aguardando_confirmacao.sql</code></td><td>ALTER CHECK constraint em <code>orders.order_status</code> adicionando <code>'aguardando-confirmacao'</code>. Se M6 incluido: ADD COLUMN <code>removed_at</code> e <code>removed_reason</code> em order_items + RPC <code>release_item_stock</code>.</td></tr>
+</table>
+</div>
+
+<h4>Backend (3 arquivos)</h4>
+<div class="overflow-x">
+<table>
+<tr><th>Arquivo</th><th>Mudanca</th></tr>
+<tr><td><code>backend/lib/pedido.mjs</code></td><td><code>statusIniciais()</code>: retornar <code>aguardando-confirmacao</code> (1 linha)</td></tr>
+<tr><td><code>backend/lib/pagamentos.mjs</code></td><td><code>guardaPedidoPagavel()</code>: adicionar check de <code>order_status</code> (3 linhas)</td></tr>
+<tr><td><code>backend/lib/pagamentos.mjs</code></td><td><code>confirmPayment()</code> admin: considerar novo status (1 condicao)</td></tr>
+</table>
+</div>
+
+<h4>Frontend / Server Actions (3-4 arquivos)</h4>
+<div class="overflow-x">
+<table>
+<tr><th>Arquivo</th><th>Mudanca</th></tr>
+<tr><td><code>src/app/admin/actions.ts</code></td><td>FLUXO map: add entry. <code>cleanupOrders()</code>: excluir novo status. Nova action <code>confirmOrder()</code>. Se M6: <code>removeOrderItem()</code>.</td></tr>
+<tr><td><code>src/lib/orders.ts</code></td><td>ORDER_STATUS: add <code>aguardando-confirmacao</code> com label e tone.</td></tr>
+<tr><td><code>src/components/admin/order-detail.tsx</code></td><td>Botao "Confirmar pedido" quando status = <code>aguardando-confirmacao</code>.</td></tr>
+<tr><td><code>src/app/conta/pedidos/[code]/page.tsx</code></td><td>Exibir status "Aguardando confirmacao" para o cliente.</td></tr>
+</table>
+</div>
+
+<h4>Testes</h4>
+<div class="overflow-x">
+<table>
+<tr><th>Escopo</th><th>O que testar</th></tr>
+<tr><td>Unit</td><td><code>statusIniciais()</code> retorna novo status. FLUXO map permite transicoes corretas.</td></tr>
+<tr><td>Integracao</td><td><code>guardaPedidoPagavel()</code> rejeita pagamento em <code>aguardando-confirmacao</code>. <code>confirmOrder()</code> move para <code>aguardando-pagamento</code>.</td></tr>
+<tr><td>E2E</td><td>Criar pedido &rarr; verificar status &rarr; confirmar &rarr; pagar &rarr; verificar que PO gera normalmente.</td></tr>
+</table>
+</div>
+
+<hr class="sep">
+
+<div class="card" style="text-align:center;">
+<p style="margin:0;"><strong>Auditoria concluida. Nenhum codigo alterado. Nenhum commit/push/deploy.</strong></p>
+<p class="ref" style="margin:0.5rem 0 0;">CCM &middot; Etapa 2 &middot; Auditoria cirurgica &middot; 18 Nov 2026</p>
+</div>

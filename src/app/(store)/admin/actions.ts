@@ -1101,6 +1101,18 @@ export async function deleteSupplierPromotion(promoId: string): Promise<ActionRe
   }, ["/admin/fornecedores"]);
 }
 
+export async function deleteSupplier(supplierId: string): Promise<ActionResult> {
+  return run(async () => {
+    const admin = createAdminClient();
+    const { count } = await admin.from("order_items").select("id", { count: "exact", head: true }).eq("supplier_id", supplierId);
+    if (count && count > 0) return { error: `Fornecedor possui ${count} item(ns) em pedidos. Remova os pedidos antes.` };
+    await admin.from("published_products").delete().eq("supplier_id", supplierId);
+    const { error } = await admin.from("suppliers").delete().eq("id", supplierId);
+    if (error) return { error: error.message };
+    return { ok: "Fornecedor excluído." };
+  }, ["/admin/fornecedores"]);
+}
+
 /* ================================== ADMINS ================================ */
 
 export async function setAdminRole(_p: ActionResult, fd: FormData): Promise<ActionResult> {

@@ -1,0 +1,502 @@
+<title>CCM Audit Matrix</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: dense audit matrix with expandable detail rows */
+  :root {
+    --bg: #fafafa;
+    --surface: #ffffff;
+    --fg: #1a1a2e;
+    --fg-soft: #5a5a72;
+    --border: #e2e2ea;
+    --accent: #0060c8;
+    --accent-soft: #e8f0fb;
+    --green: #16a34a;
+    --green-bg: #f0fdf4;
+    --yellow: #ca8a04;
+    --yellow-bg: #fefce8;
+    --red: #dc2626;
+    --red-bg: #fef2f2;
+    --orange: #ea580c;
+    --orange-bg: #fff7ed;
+    --slate: #64748b;
+    --slate-bg: #f1f5f9;
+    --font-body: 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f0f1a;
+      --surface: #1a1a2e;
+      --fg: #e8e8f0;
+      --fg-soft: #9898aa;
+      --border: #2a2a40;
+      --accent: #4d94e8;
+      --accent-soft: #1a2a44;
+      --green: #22c55e;
+      --green-bg: #0a2618;
+      --yellow: #eab308;
+      --yellow-bg: #2a2206;
+      --red: #ef4444;
+      --red-bg: #2a0a0a;
+      --orange: #f97316;
+      --orange-bg: #2a1a08;
+      --slate: #94a3b8;
+      --slate-bg: #1e293b;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f0f1a;
+    --surface: #1a1a2e;
+    --fg: #e8e8f0;
+    --fg-soft: #9898aa;
+    --border: #2a2a40;
+    --accent: #4d94e8;
+    --accent-soft: #1a2a44;
+    --green: #22c55e;
+    --green-bg: #0a2618;
+    --yellow: #eab308;
+    --yellow-bg: #2a2206;
+    --red: #ef4444;
+    --red-bg: #2a0a0a;
+    --orange: #f97316;
+    --orange-bg: #2a1a08;
+    --slate: #94a3b8;
+    --slate-bg: #1e293b;
+    color-scheme: dark;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.5;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 24px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 1.5rem; font-weight: 700; margin: 0 0 4px; text-wrap: balance; }
+  .subtitle { color: var(--fg-soft); font-size: 0.875rem; margin: 0 0 8px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; font-size: 0.8rem; color: var(--fg-soft); }
+  .meta-item { display: flex; align-items: center; gap: 6px; }
+  .summary-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+  .summary-card {
+    flex: 1 1 140px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    min-width: 0;
+  }
+  .summary-card .num { font-size: 1.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .summary-card .label { font-size: 0.75rem; color: var(--fg-soft); text-transform: uppercase; letter-spacing: 0.04em; }
+  .s-green .num { color: var(--green); }
+  .s-yellow .num { color: var(--yellow); }
+  .s-red .num { color: var(--red); }
+  .s-orange .num { color: var(--orange); }
+  .s-slate .num { color: var(--slate); }
+
+  .section-title {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--fg-soft);
+    padding: 10px 0 6px;
+    border-bottom: 2px solid var(--border);
+    margin-top: 20px;
+    font-weight: 600;
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  thead th {
+    text-align: left;
+    padding: 8px 10px;
+    font-weight: 600;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--fg-soft);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  tbody td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  .col-area { font-weight: 600; white-space: nowrap; }
+  .col-estado { max-width: 320px; }
+  .col-gap { max-width: 320px; color: var(--fg-soft); font-size: 0.78rem; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    white-space: nowrap;
+    letter-spacing: 0.02em;
+  }
+  .badge-green { background: var(--green-bg); color: var(--green); }
+  .badge-yellow { background: var(--yellow-bg); color: var(--yellow); }
+  .badge-red { background: var(--red-bg); color: var(--red); }
+  .badge-orange { background: var(--orange-bg); color: var(--orange); }
+  .badge-slate { background: var(--slate-bg); color: var(--slate); }
+
+  .table-wrap { overflow-x: auto; }
+
+  .blockers {
+    background: var(--red-bg);
+    border: 1px solid var(--red);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-top: 28px;
+  }
+  .blockers h2 { font-size: 1rem; font-weight: 700; color: var(--red); margin: 0 0 10px; }
+  .blockers ul { margin: 0; padding-left: 20px; }
+  .blockers li { margin-bottom: 6px; }
+  .blockers li strong { color: var(--fg); }
+
+  .warnings {
+    background: var(--yellow-bg);
+    border: 1px solid var(--yellow);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-top: 16px;
+  }
+  .warnings h2 { font-size: 1rem; font-weight: 700; color: var(--yellow); margin: 0 0 10px; }
+  .warnings ul { margin: 0; padding-left: 20px; }
+  .warnings li { margin-bottom: 6px; }
+
+  .positives {
+    background: var(--green-bg);
+    border: 1px solid var(--green);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-top: 16px;
+  }
+  .positives h2 { font-size: 1rem; font-weight: 700; color: var(--green); margin: 0 0 10px; }
+  .positives ul { margin: 0; padding-left: 20px; }
+  .positives li { margin-bottom: 4px; }
+
+  .plan {
+    background: var(--accent-soft);
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-top: 20px;
+  }
+  .plan h2 { font-size: 1rem; font-weight: 700; color: var(--accent); margin: 0 0 10px; }
+  .plan ol { margin: 0; padding-left: 20px; }
+  .plan li { margin-bottom: 6px; }
+  .plan li code { font-family: var(--font-mono); font-size: 0.78rem; background: var(--surface); padding: 1px 4px; border-radius: 3px; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 12px; }
+  .stat-row { display: flex; justify-content: space-between; padding: 4px 8px; background: var(--surface); border-radius: 4px; font-size: 0.78rem; }
+  .stat-label { color: var(--fg-soft); }
+  .stat-value { font-weight: 600; font-family: var(--font-mono); }
+
+  footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--fg-soft); }
+</style>
+
+<h1>CCM — Auditoria Completa Pr&eacute;-Piloto</h1>
+<p class="subtitle">Etapa Final A: Matriz de 22 &aacute;reas com estado, gaps e bloqueadores</p>
+<div class="meta">
+  <span class="meta-item">Data: 2026-11-18</span>
+  <span class="meta-item">Branch: main (733a3f4)</span>
+  <span class="meta-item">Migrations: 38 aplicadas</span>
+  <span class="meta-item">Testes: 204 unit (11 suites)</span>
+  <span class="meta-item">Tabelas: 52</span>
+</div>
+
+<div class="summary-row">
+  <div class="summary-card s-green"><div class="num">14</div><div class="label">Pronto</div></div>
+  <div class="summary-card s-yellow"><div class="num">5</div><div class="label">Parcial</div></div>
+  <div class="summary-card s-red"><div class="num">2</div><div class="label">Bloqueador</div></div>
+  <div class="summary-card s-orange"><div class="num">3</div><div class="label">Bloqueio Externo</div></div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<div class="section-title">Loja e Cliente</div>
+<div class="table-wrap">
+<table>
+<thead><tr><th>&#193;rea</th><th>Estado</th><th>Pronto?</th><th>Gap</th><th>Bloqueia piloto?</th></tr></thead>
+<tbody>
+<tr>
+  <td class="col-area">1. Cliente (conta)</td>
+  <td class="col-estado">Login/cadastro Supabase Auth, perfil (nome, CPF/CNPJ, tel, email), endere&ccedil;os CRUD, hist&oacute;rico de pedidos, altera&ccedil;&atilde;o de senha, privacidade (export + exclus&atilde;o). Proxy protege rotas autenticadas.</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">2. Cat&aacute;logo</td>
+  <td class="col-estado">Home, categorias, busca com ranking, produto detalhe, ofertas, atacado, departamentos, marcas. Dados via catalog.ts (Supabase ou mock). Pricing centralizado (varejo/atacado/Pix/parcelas).</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">getSuppliers(), getQuickLinks(), getInspirations() sempre retornam mock &mdash; aceit&aacute;vel (dados decorativos, n&atilde;o operacionais).</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">3. Checkout</td>
+  <td class="col-estado">P&aacute;gina &uacute;nica: dados pessoais + entrega (CEP via viacep) + pagamento. Backend recalcula todos os pre&ccedil;os. Idempot&ecirc;ncia via creation_key. Multi-shipment. Frete gr&aacute;tis acima de limiar. Desconto 1&ordf; compra. Bloqueio de entrega configur&aacute;vel.</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">4. Pagamento (Pix)</td>
+  <td class="col-estado">Gera&ccedil;&atilde;o de QR, polling de status, confirma&ccedil;&atilde;o via webhook + re-query Cielo, estorno. Expira&ccedil;&atilde;o configur&aacute;vel (PIX_EXPIRACAO_SEGUNDOS). Payment lock idempotente.</td>
+  <td><span class="badge badge-yellow">PARCIAL</span></td>
+  <td class="col-gap"><strong>Sem limpeza de Pix expirado</strong>: pedidos com Pix vencido ficam em &ldquo;aguardando-pagamento&rdquo; com estoque reservado indefinidamente. N&atilde;o existe cron para liberar estoque.</td>
+  <td><span class="badge badge-red">SIM</span></td>
+</tr>
+<tr>
+  <td class="col-area">5. Pagamento (Cart&atilde;o)</td>
+  <td class="col-estado">SOP tokeniza&ccedil;&atilde;o (n&uacute;mero nunca toca o servidor), 3DS 2.2 para d&eacute;bito, cr&eacute;dito &agrave; vista, estorno admin. Backend rejeita campos de cart&atilde;o crus (CAMPOS_CARTAO_PROIBIDOS). Mock mode para dev.</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">6. Pedidos</td>
+  <td class="col-estado">7 status de pedido + 4 de pagamento + 7 de shipment. Cria&ccedil;&atilde;o at&ocirc;mica (create_order_atomic RPC). Event logging em cada transi&ccedil;&atilde;o. Promo&ccedil;&atilde;o autom&aacute;tica aguardando-pagamento &rarr; em-separa&ccedil;&atilde;o ao pagar. HMAC rate limit por documento.</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<div class="section-title">Opera&ccedil;&otilde;es (Compras, Recebimento, Estoque, Entregas)</div>
+<div class="table-wrap">
+<table>
+<thead><tr><th>&#193;rea</th><th>Estado</th><th>Pronto?</th><th>Gap</th><th>Bloqueia piloto?</th></tr></thead>
+<tbody>
+<tr>
+  <td class="col-area">7. Sourcing / Compras</td>
+  <td class="col-estado">Ciclos de compra, matching auto + manual, binding de v&iacute;nculos, consolida&ccedil;&atilde;o de POs, dashboard Compras com 4 blocos, pendências, automação. Feature flags via ccm_configs.</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">8. Purchase Orders</td>
+  <td class="col-estado">Gera&ccedil;&atilde;o autom&aacute;tica, 4 op&ccedil;&otilde;es de m&iacute;nimo n&atilde;o atingido (pure functions), envio, confirma&ccedil;&atilde;o, cancelamento. Performance events idempotentes. confirmed_at trackeado.</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">9. Recebimento</td>
+  <td class="col-estado">Sess&otilde;es de recebimento por PO, itens com qtd esperada/recebida/aceita/danificada, exceptions (shortage, excess, damage, swap), aloca&ccedil;&atilde;o contra pedidos, fotos. Admin-only.</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">10. Estoque</td>
+  <td class="col-estado">Decremento at&ocirc;mico no pedido (FOR UPDATE + rollback), libera&ccedil;&atilde;o no cancelamento, re-reserva na reabertura. ccm_inventory + inventory_movements para estoque operacional. Views de resumo.</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">11. Shipments / Tracking</td>
+  <td class="col-estado">M&aacute;quina de estados (7 status), ocorr&ecirc;ncias, lifecycle backend, display no cliente + admin. Grupos de entrega por data de disponibilidade.</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">12. Fornecedor</td>
+  <td class="col-estado">CRUD admin, convites por token, cadastro p&uacute;blico, aprova&ccedil;&atilde;o, integra&ccedil;&atilde;o de cat&aacute;logo, condi&ccedil;&otilde;es comerciais. Supplier nunca vis&iacute;vel ao cliente (pol&iacute;tica 1P &mdash; public read policy removida na 0026).</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">13. Performance (fornecedor)</td>
+  <td class="col-estado">Log de eventos observacionais (11 tipos), idempot&ecirc;ncia via UNIQUE constraint, KPIs operacionais. <strong>SEM scores, SEM rankings, SEM bloqueio autom&aacute;tico</strong> (conforme requerido).</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">14. Pedido M&iacute;nimo</td>
+  <td class="col-estado">Pure functions (calculateMinimumOrderOptions): 4 op&ccedil;&otilde;es (wait_next_cycle, move_supplier, pay_fee, complete_extra). UI com cards. Tudo client-driven, admin decide.</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<div class="section-title">Fiscal, Seguran&ccedil;a, LGPD</div>
+<div class="table-wrap">
+<table>
+<thead><tr><th>&#193;rea</th><th>Estado</th><th>Pronto?</th><th>Gap</th><th>Bloqueia piloto?</th></tr></thead>
+<tbody>
+<tr>
+  <td class="col-area">15. Fiscal (NF/DAV)</td>
+  <td class="col-estado"><strong>Nenhuma implementa&ccedil;&atilde;o existe.</strong> Zero c&oacute;digo fiscal, zero integra&ccedil;&atilde;o Uniplus, zero DAV. Apenas refer&ecirc;ncias textuais em p&aacute;ginas institucionais e privacy policy.</td>
+  <td><span class="badge badge-red">N&Atilde;O</span></td>
+  <td class="col-gap"><strong>M&oacute;dulo fiscal completo precisa ser constru&iacute;do.</strong> Fase 1-2 do plano: adapter Uniplus, persist&ecirc;ncia, feature flag, homologa&ccedil;&atilde;o.</td>
+  <td><span class="badge badge-red">SIM &mdash; BLOQUEADOR</span></td>
+</tr>
+<tr>
+  <td class="col-area">16. Seguran&ccedil;a (RLS)</td>
+  <td class="col-estado">51 de 52 tabelas com RLS habilitado. Pol&iacute;ticas admin-only (is_admin), owns_supplier, ou uid-scoped conforme o caso. REVOKE from anon sistem&aacute;tico. 40+ SECURITY DEFINER RPCs, todas com auth check interno.</td>
+  <td><span class="badge badge-yellow">PARCIAL</span></td>
+  <td class="col-gap"><strong>section_config_history</strong> (migration 0027) n&atilde;o tem RLS. Qualquer usu&aacute;rio autenticado pode ler o hist&oacute;rico de configura&ccedil;&otilde;es. Baixo risco, mas deve ser corrigido.</td>
+  <td><span class="badge badge-yellow">N&atilde;o (baixo risco)</span></td>
+</tr>
+<tr>
+  <td class="col-area">17. Seguran&ccedil;a (Auth/CORS/Rate)</td>
+  <td class="col-estado">3 camadas: proxy (login), guard.ts (admin role), backend (Bearer + profile). CORS restrita a localhost + store origin. Rate limiting em todos os endpoints de pagamento. Helmet + headers. Sem secrets expostos. service_role s&oacute; no backend.</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">Webhook sem rate limit (aceit&aacute;vel &mdash; re-query mitiga). /api/status expõe pagamentoMock (remover em prod).</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">18. LGPD</td>
+  <td class="col-estado">Pol&iacute;tica de privacidade (draft), pol&iacute;tica de cookies, termos de uso. Export de dados (JSON) + exclus&atilde;o de conta (anonymize_my_account RPC em 0004). S&oacute; cookies necess&aacute;rios. Cart&atilde;o tokenizado no navegador (SOP).</td>
+  <td><span class="badge badge-yellow">PARCIAL</span></td>
+  <td class="col-gap">Pol&iacute;tica de privacidade &eacute; draft (precisa revis&atilde;o jur&iacute;dica). Sem DPO designado. Texto diz export &ldquo;em desenvolvimento&rdquo; mas j&aacute; funciona. Newsletter sem consent tracking.</td>
+  <td><span class="badge badge-orange">BLOQUEIO EXTERNO (jur&iacute;dico)</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<div class="section-title">Infra, Observabilidade, Deploy</div>
+<div class="table-wrap">
+<table>
+<thead><tr><th>&#193;rea</th><th>Estado</th><th>Pronto?</th><th>Gap</th><th>Bloqueia piloto?</th></tr></thead>
+<tbody>
+<tr>
+  <td class="col-area">19. Admin (dashboard/UX)</td>
+  <td class="col-estado">41 p&aacute;ginas admin: vis&atilde;o geral, pedidos, produtos, categorias, fornecedores, compras (10 sub-p&aacute;ginas), recebimento, automa&ccedil;&atilde;o, integra&ccedil;&otilde;es, configura&ccedil;&otilde;es, caixa, BI, campanhas, descontos, ofertas, conte&uacute;do.</td>
+  <td><span class="badge badge-green">SIM</span></td>
+  <td class="col-gap">&mdash;</td>
+  <td><span class="badge badge-green">N&atilde;o</span></td>
+</tr>
+<tr>
+  <td class="col-area">20. Logs / Observabilidade</td>
+  <td class="col-estado">console.log/warn/error apenas. /api/status (config check, n&atilde;o health check real). Sem Sentry, sem APM, sem log estruturado, sem rota&ccedil;&atilde;o de log, sem frontend error boundary reporting.</td>
+  <td><span class="badge badge-yellow">PARCIAL</span></td>
+  <td class="col-gap">M&iacute;nimo para piloto: health check real + error tracking b&aacute;sico. Fase 6 do plano. N&atilde;o bloqueia piloto com volume baixo.</td>
+  <td><span class="badge badge-yellow">N&atilde;o (recomendado)</span></td>
+</tr>
+<tr>
+  <td class="col-area">21. Deploy</td>
+  <td class="col-estado">Zero CI/CD. Zero Docker. Zero process manager (pm2, systemd). Deploy manual via VPS. next.config.ts sem output:standalone. Backend &eacute; &ldquo;node servidor.mjs&rdquo; puro.</td>
+  <td><span class="badge badge-yellow">PARCIAL</span></td>
+  <td class="col-gap">Para piloto: pm2 ou systemd para backend, procedimento documentado de deploy. CI/CD &eacute; nice-to-have.</td>
+  <td><span class="badge badge-orange">BLOQUEIO EXTERNO (infra/Pedro)</span></td>
+</tr>
+<tr>
+  <td class="col-area">22. Backup / Recupera&ccedil;&atilde;o</td>
+  <td class="col-estado">Zero documenta&ccedil;&atilde;o, zero scripts. Supabase faz backup autom&aacute;tico em planos pagos, mas n&atilde;o h&aacute; pol&iacute;tica documentada, nem backup de imagens, nem plano de DR.</td>
+  <td><span class="badge badge-yellow">PARCIAL</span></td>
+  <td class="col-gap">Documentar pol&iacute;tica de backup do Supabase, testar restore. Fase 9 do plano.</td>
+  <td><span class="badge badge-orange">BLOQUEIO EXTERNO (Supabase plan)</span></td>
+</tr>
+<tr>
+  <td class="col-area">23. Mock Data</td>
+  <td class="col-estado">catalog.ts cai silenciosamente para mock se Supabase falhar. getSuppliers/getQuickLinks/getInspirations sempre retornam mock. Payment mock controlado por env var.</td>
+  <td><span class="badge badge-yellow">PARCIAL</span></td>
+  <td class="col-gap">Fallback silencioso para mock em erro de Supabase mostraria pre&ccedil;os falsos a clientes reais. Deve exibir erro em vez de mock em produ&ccedil;&atilde;o.</td>
+  <td><span class="badge badge-red">SIM</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+
+<div class="blockers">
+  <h2>Bloqueadores de Piloto (3)</h2>
+  <ul>
+    <li><strong>FISCAL:</strong> Nenhum m&oacute;dulo fiscal existe. Sem DAV/NF-e, o piloto n&atilde;o pode vender legalmente. &rarr; Fases 1-2 do plano (adapter Uniplus + homologa&ccedil;&atilde;o).</li>
+    <li><strong>Pix sem limpeza:</strong> Pedidos com Pix expirado reservam estoque indefinidamente. Sem cron ou cleanup, estoque fantasma se acumula. &rarr; Fase 8 (cron de timeout) ou solu&ccedil;&atilde;o mais simples.</li>
+    <li><strong>Mock data em produ&ccedil;&atilde;o:</strong> Se Supabase ficar indispon&iacute;vel, o site mostra produtos falsos com pre&ccedil;os errados. Risco operacional grave para e-commerce real. &rarr; Trocar fallback por erro expl&iacute;cito.</li>
+  </ul>
+</div>
+
+<div class="warnings">
+  <h2>Aten&ccedil;&atilde;o (Bloqueios Externos + Recomendados)</h2>
+  <ul>
+    <li><strong>LGPD (jur&iacute;dico):</strong> Pol&iacute;tica de privacidade precisa revis&atilde;o jur&iacute;dica. DPO precisa ser designado. Texto desatualizado. &rarr; Depend&ecirc;ncia do escrit&oacute;rio jur&iacute;dico.</li>
+    <li><strong>Deploy (infra):</strong> Deploy manual, sem process manager, sem CI/CD. &rarr; Pedro precisa configurar VPS (pm2/systemd), ou documentar procedimento.</li>
+    <li><strong>Backup (Supabase):</strong> Verificar plano Supabase inclui backups autom&aacute;ticos. Documentar pol&iacute;tica e testar restore. &rarr; Depende do plano contratado.</li>
+    <li><strong>RLS section_config_history:</strong> Tabela sem RLS &mdash; qualquer autenticado l&ecirc; hist&oacute;rico de configs. Baixo risco, corre&ccedil;&atilde;o simples (1 migration).</li>
+    <li><strong>Observabilidade:</strong> Sem Sentry ou error tracking. Erros em produ&ccedil;&atilde;o ser&atilde;o invis&iacute;veis. &rarr; Recomendado antes do piloto.</li>
+    <li><strong>Webhook sem rate limit:</strong> Endpoint /api/pagamentos/webhook sem rate limit. Mitigado por re-query, mas pode ser abusado para gerar tr&aacute;fego na API Cielo.</li>
+    <li><strong>/api/status expõe pagamentoMock:</strong> Remover campo em produ&ccedil;&atilde;o.</li>
+  </ul>
+</div>
+
+<div class="positives">
+  <h2>Pontos Fortes Confirmados</h2>
+  <ul>
+    <li>Cria&ccedil;&atilde;o de pedido 100% at&ocirc;mica (FOR UPDATE + rollback + idempot&ecirc;ncia)</li>
+    <li>Payment lock idempotente com fail-closed em crash</li>
+    <li>Cart&atilde;o nunca toca o servidor (SOP tokeniza&ccedil;&atilde;o no navegador)</li>
+    <li>51/52 tabelas com RLS + pol&iacute;ticas corretas</li>
+    <li>Admin protegido em 3 camadas (proxy + guard + backend)</li>
+    <li>Zero secrets hardcoded; service_role confinado ao backend</li>
+    <li>CORS restrita; Helmet + security headers configurados</li>
+    <li>Rate limiting em todos os endpoints de pagamento</li>
+    <li>Webhook nunca confia no body &mdash; sempre re-query</li>
+    <li>LGPD: export de dados + anonymize_my_account j&aacute; implementados</li>
+    <li>204 testes unit + 55 testes E2E passando</li>
+    <li>38 migrations aplicadas e consistentes</li>
+    <li>Performance events observacionais sem automa&ccedil;&atilde;o (conforme requerido)</li>
+  </ul>
+</div>
+
+<div class="plan">
+  <h2>Plano de Execu&ccedil;&atilde;o Recomendado (pr&oacute;ximas fases)</h2>
+  <ol>
+    <li><strong>Fase 1-2 (FISCAL):</strong> M&oacute;dulo fiscal CCM &rarr; adapter Uniplus DAV + homologa&ccedil;&atilde;o. <span class="badge badge-red">BLOQUEADOR</span></li>
+    <li><strong>Pix cleanup + mock guard:</strong> Cron de timeout para liberar estoque de Pix expirado + trocar fallback mock por erro expl&iacute;cito. <span class="badge badge-red">BLOQUEADOR</span></li>
+    <li><strong>Fase 3 (Checkout/Payment audit):</strong> Cobrir gaps menores (webhook rate limit, /api/status cleanup).</li>
+    <li><strong>Fase 4 (Seguran&ccedil;a):</strong> RLS em <code>section_config_history</code>.</li>
+    <li><strong>Fase 5 (LGPD):</strong> Atualizar texto da pol&iacute;tica, newsletter consent. <span class="badge badge-orange">EXTERNO</span></li>
+    <li><strong>Fase 6 (Observabilidade):</strong> Health check real + Sentry b&aacute;sico.</li>
+    <li><strong>Fase 7 (Admin):</strong> Dashboard &ldquo;Aten&ccedil;&atilde;o hoje&rdquo;.</li>
+    <li><strong>Fase 8 (Timeout PO):</strong> Cron de confirma&ccedil;&atilde;o (se Hostinger permitir).</li>
+    <li><strong>Fase 9 (Backup):</strong> Documentar pol&iacute;tica + testar restore. <span class="badge badge-orange">EXTERNO</span></li>
+    <li><strong>Fase 10-11 (QA):</strong> Suite E2E completa + regress&atilde;o.</li>
+    <li><strong>Fase 12 (Checklist):</strong> PRONTO / BLOQUEADO / N&Atilde;O NECESS&Aacute;RIO.</li>
+  </ol>
+</div>
+
+<div class="section-title">N&uacute;meros de Refer&ecirc;ncia</div>
+<div class="stats-grid">
+  <div class="stat-row"><span class="stat-label">Tabelas Supabase</span><span class="stat-value">52</span></div>
+  <div class="stat-row"><span class="stat-label">Tabelas com RLS</span><span class="stat-value">51 / 52</span></div>
+  <div class="stat-row"><span class="stat-label">SECURITY DEFINER RPCs</span><span class="stat-value">40+</span></div>
+  <div class="stat-row"><span class="stat-label">Migrations aplicadas</span><span class="stat-value">38</span></div>
+  <div class="stat-row"><span class="stat-label">P&aacute;ginas admin</span><span class="stat-value">41</span></div>
+  <div class="stat-row"><span class="stat-label">P&aacute;ginas p&uacute;blicas</span><span class="stat-value">~25</span></div>
+  <div class="stat-row"><span class="stat-label">Testes unit</span><span class="stat-value">204</span></div>
+  <div class="stat-row"><span class="stat-label">Suites de teste</span><span class="stat-value">11</span></div>
+  <div class="stat-row"><span class="stat-label">Endpoints backend</span><span class="stat-value">24</span></div>
+  <div class="stat-row"><span class="stat-label">Rate limiters</span><span class="stat-value">6</span></div>
+  <div class="stat-row"><span class="stat-label">Env vars (backend)</span><span class="stat-value">26</span></div>
+  <div class="stat-row"><span class="stat-label">M&eacute;todos de pagamento</span><span class="stat-value">7 (2 online)</span></div>
+</div>
+
+<footer>
+  CCM Auditoria Etapa Final A &mdash; Gerado em 2026-11-18. Nenhum c&oacute;digo foi alterado nesta auditoria.
+</footer>

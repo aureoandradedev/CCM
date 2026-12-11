@@ -20,7 +20,7 @@ import { formatBRL, formatUnit } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 
 /** Caixa de compra da página do produto: preço, quantidade, CTA, frete e fornecedor. */
-export function BuyBox({ product }: { product: Product }) {
+export function BuyBox({ product, globalCutoff }: { product: Product; globalCutoff?: string }) {
   const { freeShippingFrom } = useShippingConfig();
   const [qty, setQty] = useState(1);
   const add = useCartStore((s) => s.add);
@@ -96,7 +96,7 @@ export function BuyBox({ product }: { product: Product }) {
 
       <SaleModeInfo product={product} />
 
-      <CutoffHint expectedAvailabilityDate={product.expectedAvailabilityDate} />
+      <CutoffHint expectedAvailabilityDate={product.expectedAvailabilityDate} globalCutoff={globalCutoff} />
 
       <ShippingEstimate
         expectedAvailabilityDate={product.expectedAvailabilityDate}
